@@ -1,0 +1,4 @@
+# Design notes
+
+Design notes land here as each part is built: event schema, canonical JSON, hash chain,
+storage, delivery guarantees, checkpoints and the threat model.
