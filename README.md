@@ -41,6 +41,31 @@ can be detected.
                                        (+ external witness)
 ```
 
+## Event schema
+
+Each event records who (`actor`) did what (`action`) to which `resource`, when
+(`occurred_at`), with what `outcome`, and where (`context`), plus free-form `details`.
+
+```python
+from tamper_evident_audit import AuditEvent
+
+event = AuditEvent.from_dict(
+    {
+        "event_id": "0b6c3a2e-5f1d-4c7a-9e8b-2d4f6a8c0e1f",
+        "occurred_at": "2024-01-31T12:00:00Z",
+        "actor": {"type": "user", "id": "u-123"},
+        "action": "document.delete",
+        "resource": {"type": "document", "id": "doc-42"},
+        "outcome": "success",
+        "context": {"source": "files-api"},
+    }
+)
+event.to_dict()  # normalised, JSON-safe form
+```
+
+Invalid input raises `ValidationError` listing every problem. See
+[docs/event-schema.md](docs/event-schema.md) for all fields and rules.
+
 ## Project layout
 
 ```
