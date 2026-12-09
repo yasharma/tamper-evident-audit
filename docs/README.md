@@ -4,3 +4,4 @@ Design notes land here as each part is built: event schema, canonical JSON, hash
 storage, delivery guarantees, checkpoints and the threat model.
 
 - [Event schema](event-schema.md)
+- [Canonical JSON (RFC 8785)](canonical-json.md)

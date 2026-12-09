@@ -2,7 +2,8 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .errors import FieldError, ValidationError
+from .canonical import canonicalize, canonicalize_str
+from .errors import CanonicalJSONError, FieldError, ValidationError
 from .schema import SCHEMA_VERSION, Actor, ActorType, AuditEvent, Context, Outcome, Resource
 
 try:
@@ -15,10 +16,13 @@ __all__ = [
     "Actor",
     "ActorType",
     "AuditEvent",
+    "CanonicalJSONError",
     "Context",
     "FieldError",
     "Outcome",
     "Resource",
     "ValidationError",
     "__version__",
+    "canonicalize",
+    "canonicalize_str",
 ]

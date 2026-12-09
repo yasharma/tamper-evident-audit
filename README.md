@@ -66,6 +66,19 @@ event.to_dict()  # normalised, JSON-safe form
 Invalid input raises `ValidationError` listing every problem. See
 [docs/event-schema.md](docs/event-schema.md) for all fields and rules.
 
+## Canonical JSON
+
+Hashing needs one exact byte form per event. `canonicalize()` implements RFC 8785:
+sorted keys, no whitespace, ECMAScript-style strings and numbers, UTF-8 output.
+
+```python
+from tamper_evident_audit import canonicalize
+
+canonicalize(event.to_dict())  # bytes, identical for identical events
+```
+
+See [docs/canonical-json.md](docs/canonical-json.md).
+
 ## Project layout
 
 ```

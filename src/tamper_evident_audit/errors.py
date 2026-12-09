@@ -32,3 +32,15 @@ class ValidationError(ValueError):
             raise ValueError("ValidationError needs at least one FieldError")
         self.errors: tuple[FieldError, ...] = tuple(errors)
         super().__init__("; ".join(str(e) for e in self.errors))
+
+
+class CanonicalJSONError(ValueError):
+    """Raised when a value cannot be written as RFC 8785 canonical JSON.
+
+    ``path`` is the dotted location of the offending value (empty for the root).
+    """
+
+    def __init__(self, path: str, message: str) -> None:
+        self.path = path
+        self.message = message
+        super().__init__(f"{path or '<root>'}: {message}")
