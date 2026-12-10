@@ -5,3 +5,4 @@ storage, delivery guarantees, checkpoints and the threat model.
 
 - [Event schema](event-schema.md)
 - [Canonical JSON (RFC 8785)](canonical-json.md)
+- [Hash chain](hash-chain.md)

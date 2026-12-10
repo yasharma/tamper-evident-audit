@@ -5,7 +5,7 @@ One small, tested step at a time. Ticked items are done.
 - [x] 1. Project skeleton: packaging, lint, tests, CI, license
 - [x] 2. Event schema (actor, action, resource, outcome, context) with validation
 - [x] 3. Canonical JSON (RFC 8785) with tests against the RFC examples
-- [ ] 4. Hash chain: event digest, chain link, published test vectors
+- [x] 4. Hash chain: event digest, chain link, published test vectors
 - [ ] 5. PostgreSQL schema and migrations; append-only enforced by triggers
 - [ ] 6. Audit service: `POST /v1/events` intake with validation and idempotency
 - [ ] 7. Client library: `emit()` for sending events

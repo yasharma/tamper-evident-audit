@@ -3,7 +3,8 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from .canonical import canonicalize, canonicalize_str
-from .errors import CanonicalJSONError, FieldError, ValidationError
+from .chain import GENESIS_HASH, ChainLink, HashChain, entry_hash, event_digest, verify_chain
+from .errors import CanonicalJSONError, ChainError, FieldError, ValidationError
 from .schema import SCHEMA_VERSION, Actor, ActorType, AuditEvent, Context, Outcome, Resource
 
 try:
@@ -17,12 +18,19 @@ __all__ = [
     "ActorType",
     "AuditEvent",
     "CanonicalJSONError",
+    "ChainError",
+    "ChainLink",
     "Context",
     "FieldError",
+    "GENESIS_HASH",
+    "HashChain",
     "Outcome",
     "Resource",
     "ValidationError",
     "__version__",
     "canonicalize",
     "canonicalize_str",
+    "entry_hash",
+    "event_digest",
+    "verify_chain",
 ]

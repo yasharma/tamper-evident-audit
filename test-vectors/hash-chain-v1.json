@@ -1,0 +1,106 @@
+{
+  "description": "Hash chain test vectors, version 1. See docs/hash-chain.md.",
+  "hash": "SHA-256",
+  "event_tag": "tamper-evident-audit:event:v1\n",
+  "link_tag": "tamper-evident-audit:link:v1\n",
+  "genesis_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "entries": [
+    {
+      "input": {
+        "event_id": "00000000-0000-4000-8000-000000000001",
+        "occurred_at": "2024-01-31T12:00:00Z",
+        "actor": {
+          "type": "user",
+          "id": "u-123",
+          "name": "Alice Example"
+        },
+        "action": "user.login",
+        "resource": {
+          "type": "session",
+          "id": "s-1"
+        },
+        "outcome": "success",
+        "context": {
+          "source": "auth-api",
+          "client_ip": "192.0.2.10"
+        }
+      },
+      "canonical_event": "{\"action\":\"user.login\",\"actor\":{\"id\":\"u-123\",\"name\":\"Alice Example\",\"type\":\"user\"},\"context\":{\"client_ip\":\"192.0.2.10\",\"source\":\"auth-api\"},\"details\":{},\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"occurred_at\":\"2024-01-31T12:00:00.000000Z\",\"outcome\":\"success\",\"resource\":{\"id\":\"s-1\",\"type\":\"session\"},\"schema_version\":1}",
+      "link": {
+        "sequence": 1,
+        "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "event_digest": "f281bb3f6d307b240d635682b6fb572fae6a72f365ac1c456a97740bf0ddde56",
+        "entry_hash": "fd069abff1ccfafe6137342edf7c50cb4dc6b10073010d3e107f47d67c457c94"
+      }
+    },
+    {
+      "input": {
+        "event_id": "00000000-0000-4000-8000-000000000002",
+        "occurred_at": "2024-01-31T14:30:15.250+02:00",
+        "actor": {
+          "type": "service",
+          "id": "svc-reports"
+        },
+        "action": "document.export",
+        "resource": {
+          "type": "document",
+          "id": "doc-42",
+          "name": "Q1 \u20ac report"
+        },
+        "outcome": "denied",
+        "context": {
+          "source": "files-api",
+          "client_ip": "2001:DB8::0:1",
+          "request_id": "r-9"
+        },
+        "details": {
+          "format": "pdf",
+          "pages": 12,
+          "ratio": 0.5,
+          "tags": [
+            "q1",
+            "finance"
+          ]
+        }
+      },
+      "canonical_event": "{\"action\":\"document.export\",\"actor\":{\"id\":\"svc-reports\",\"type\":\"service\"},\"context\":{\"client_ip\":\"2001:db8::1\",\"request_id\":\"r-9\",\"source\":\"files-api\"},\"details\":{\"format\":\"pdf\",\"pages\":12,\"ratio\":0.5,\"tags\":[\"q1\",\"finance\"]},\"event_id\":\"00000000-0000-4000-8000-000000000002\",\"occurred_at\":\"2024-01-31T12:30:15.250000Z\",\"outcome\":\"denied\",\"resource\":{\"id\":\"doc-42\",\"name\":\"Q1 \u20ac report\",\"type\":\"document\"},\"schema_version\":1}",
+      "link": {
+        "sequence": 2,
+        "prev_hash": "fd069abff1ccfafe6137342edf7c50cb4dc6b10073010d3e107f47d67c457c94",
+        "event_digest": "8a704130be2c2d68fc517c3fa04a6815b99542415de6dc0e39af89f2892f573c",
+        "entry_hash": "94a56f198fb8449fcf84ef976cc304020c9757b1a9d3f62ae29a3de54373ae2f"
+      }
+    },
+    {
+      "input": {
+        "event_id": "00000000-0000-4000-8000-000000000003",
+        "occurred_at": "2024-02-01T00:00:00.000001Z",
+        "actor": {
+          "type": "system",
+          "id": "scheduler"
+        },
+        "action": "retention.purge",
+        "resource": {
+          "type": "partition",
+          "id": "2023-12"
+        },
+        "outcome": "success",
+        "context": {
+          "source": "audit-service"
+        },
+        "details": {
+          "rows": 1000000,
+          "dry_run": false,
+          "note": "line1\nline2 \ud83d\ude00"
+        }
+      },
+      "canonical_event": "{\"action\":\"retention.purge\",\"actor\":{\"id\":\"scheduler\",\"type\":\"system\"},\"context\":{\"source\":\"audit-service\"},\"details\":{\"dry_run\":false,\"note\":\"line1\\nline2 \ud83d\ude00\",\"rows\":1000000},\"event_id\":\"00000000-0000-4000-8000-000000000003\",\"occurred_at\":\"2024-02-01T00:00:00.000001Z\",\"outcome\":\"success\",\"resource\":{\"id\":\"2023-12\",\"type\":\"partition\"},\"schema_version\":1}",
+      "link": {
+        "sequence": 3,
+        "prev_hash": "94a56f198fb8449fcf84ef976cc304020c9757b1a9d3f62ae29a3de54373ae2f",
+        "event_digest": "5437822f1687c950e88eb3c176c692b74e25fdb22d0a1ce42b135a3dc5b64851",
+        "entry_hash": "9cfcd50e5ac97f6e4d820587bb6d05edcf97ae7d4f1641055103f1a8baf35346"
+      }
+    }
+  ]
+}

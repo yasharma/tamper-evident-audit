@@ -44,3 +44,15 @@ class CanonicalJSONError(ValueError):
         self.path = path
         self.message = message
         super().__init__(f"{path or '<root>'}: {message}")
+
+
+class ChainError(ValueError):
+    """Raised when a hash chain fails verification.
+
+    ``sequence`` is the sequence number of the first link that does not verify.
+    """
+
+    def __init__(self, sequence: int, message: str) -> None:
+        self.sequence = sequence
+        self.message = message
+        super().__init__(f"link {sequence}: {message}")

@@ -79,11 +79,28 @@ canonicalize(event.to_dict())  # bytes, identical for identical events
 
 See [docs/canonical-json.md](docs/canonical-json.md).
 
+## Hash chain
+
+Each event gets a link holding its SHA-256 digest, its sequence number and the hash of
+the previous link. Any change to past events breaks verification.
+
+```python
+from tamper_evident_audit import HashChain, verify_chain
+
+chain = HashChain()
+link = chain.append(event)  # ChainLink(sequence, prev_hash, event_digest, entry_hash)
+verify_chain([(event, link)])  # raises ChainError at the first bad link
+```
+
+See [docs/hash-chain.md](docs/hash-chain.md). Test vectors for other implementations are
+in [test-vectors/hash-chain-v1.json](test-vectors/hash-chain-v1.json).
+
 ## Project layout
 
 ```
 src/tamper_evident_audit/   core library: event schema, canonical JSON, hash chain
 tests/                      unit tests
+test-vectors/               published hash chain test vectors
 docs/                       design notes
 ```
 
