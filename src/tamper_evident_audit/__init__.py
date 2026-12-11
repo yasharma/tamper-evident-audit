@@ -4,7 +4,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from .canonical import canonicalize, canonicalize_str
 from .chain import GENESIS_HASH, ChainLink, HashChain, entry_hash, event_digest, verify_chain
-from .errors import CanonicalJSONError, ChainError, FieldError, ValidationError
+from .errors import CanonicalJSONError, ChainError, FieldError, MigrationError, ValidationError
 from .schema import SCHEMA_VERSION, Actor, ActorType, AuditEvent, Context, Outcome, Resource
 
 try:
@@ -24,6 +24,7 @@ __all__ = [
     "FieldError",
     "GENESIS_HASH",
     "HashChain",
+    "MigrationError",
     "Outcome",
     "Resource",
     "ValidationError",

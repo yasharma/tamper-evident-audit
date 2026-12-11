@@ -95,10 +95,30 @@ verify_chain([(event, link)])  # raises ChainError at the first bad link
 See [docs/hash-chain.md](docs/hash-chain.md). Test vectors for other implementations are
 in [test-vectors/hash-chain-v1.json](test-vectors/hash-chain-v1.json).
 
+## PostgreSQL storage
+
+Events live in an append-only `audit_events` table. A trigger computes each chain link
+inside the database (matching `HashChain` byte for byte), and `UPDATE`, `DELETE` and
+`TRUNCATE` are rejected.
+
+```bash
+pip install 'tamper-evident-audit[postgres]'
+python -m tamper_evident_audit.migrate --database-url postgresql://user:pass@host/db
+```
+
+```sql
+INSERT INTO audit_events (canonical_event) VALUES ($1)
+RETURNING sequence, prev_hash, event_digest, entry_hash;
+```
+
+See [docs/storage.md](docs/storage.md) for the table, the trigger rules and the
+recommended database roles.
+
 ## Project layout
 
 ```
-src/tamper_evident_audit/   core library: event schema, canonical JSON, hash chain
+src/tamper_evident_audit/   core library: event schema, canonical JSON, hash chain,
+                            PostgreSQL migrations (sql/) and the migration runner
 tests/                      unit tests
 test-vectors/               published hash chain test vectors
 docs/                       design notes
@@ -114,6 +134,9 @@ uv run pytest      # run tests
 uv run ruff check  # lint
 uv run ruff format # format
 ```
+
+PostgreSQL tests are skipped unless `TEA_TEST_DATABASE_URL` points at a scratch
+database; see [docs/storage.md](docs/storage.md#running-the-postgresql-tests).
 
 ## Roadmap
 

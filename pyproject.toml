@@ -11,15 +11,19 @@ dependencies = []
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python :: 3",
+    "Topic :: Database",
     "Topic :: Security",
     "Topic :: System :: Logging",
 ]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2"]
 
 [project.urls]
 Homepage = "https://github.com/yasharma/tamper-evident-audit"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "psycopg[binary]>=3.2"]
 
 [build-system]
 requires = ["hatchling>=1.26"]
@@ -40,4 +44,4 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S608"]

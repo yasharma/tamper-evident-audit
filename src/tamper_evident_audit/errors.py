@@ -56,3 +56,7 @@ class ChainError(ValueError):
         self.sequence = sequence
         self.message = message
         super().__init__(f"link {sequence}: {message}")
+
+
+class MigrationError(RuntimeError):
+    """Raised when database migrations are missing, malformed or out of step."""
