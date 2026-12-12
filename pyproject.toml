@@ -18,12 +18,24 @@ classifiers = [
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2"]
+service = [
+    "psycopg[binary,pool]>=3.2",
+    "starlette>=0.40",
+    "uvicorn>=0.30",
+]
 
 [project.urls]
 Homepage = "https://github.com/yasharma/tamper-evident-audit"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "psycopg[binary]>=3.2"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "psycopg[binary,pool]>=3.2",
+    "starlette>=0.40",
+    "uvicorn>=0.30",
+    "httpx2>=2.0",
+]
 
 [build-system]
 requires = ["hatchling>=1.26"]

@@ -114,11 +114,26 @@ RETURNING sequence, prev_hash, event_digest, entry_hash;
 See [docs/storage.md](docs/storage.md) for the table, the trigger rules and the
 recommended database roles.
 
+## Audit service
+
+The service accepts events at `POST /v1/events` and appends them to the PostgreSQL log.
+
+```bash
+pip install 'tamper-evident-audit[service]'
+python -m tamper_evident_audit.service --database-url postgresql://user:pass@host/db
+```
+
+A new event gets `201` with its chain link. Senders choose `event_id`, so retries are
+safe: resending the same event gets `200` with the original link, while different
+content under a used `event_id` gets `409`. Invalid events get `422` listing every
+problem, as RFC 9457 problem details. See [docs/service.md](docs/service.md).
+
 ## Project layout
 
 ```
 src/tamper_evident_audit/   core library: event schema, canonical JSON, hash chain,
                             PostgreSQL migrations (sql/) and the migration runner
+  service/                  HTTP intake service (POST /v1/events) and event stores
 tests/                      unit tests
 test-vectors/               published hash chain test vectors
 docs/                       design notes

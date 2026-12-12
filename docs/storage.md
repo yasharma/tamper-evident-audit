@@ -66,7 +66,8 @@ Other behaviour worth knowing:
 
 - `event_id` is unique. A retried event fails with `unique_violation`, or is skipped
   with `INSERT ... ON CONFLICT (event_id) DO NOTHING`; either way the chain is not
-  affected. (The intake API in a later step builds idempotency on this.)
+  affected. The intake API builds idempotency on this; see
+  [service.md](service.md#idempotency).
 - Writers should use `READ COMMITTED` (PostgreSQL's default). Under `REPEATABLE READ`
   or `SERIALIZABLE` a writer that waited on the lock may compute a stale head; the insert
   then fails with a key violation and can simply be retried.
