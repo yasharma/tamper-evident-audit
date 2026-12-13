@@ -8,3 +8,4 @@ storage, delivery guarantees, checkpoints and the threat model.
 - [Hash chain](hash-chain.md)
 - [PostgreSQL storage](storage.md)
 - [Audit service: event intake](service.md)
+- [Client library: `emit()`](client.md)

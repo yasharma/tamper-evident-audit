@@ -128,11 +128,33 @@ safe: resending the same event gets `200` with the original link, while differen
 content under a used `event_id` gets `409`. Invalid events get `422` listing every
 problem, as RFC 9457 problem details. See [docs/service.md](docs/service.md).
 
+## Sending events
+
+`AuditClient.emit()` builds, validates and sends one event, retrying transient failures
+with backoff (safe, because every retry reuses the same `event_id`). It needs only the
+standard library.
+
+```python
+from tamper_evident_audit.client import AuditClient
+
+audit = AuditClient("https://audit.example.internal", source="files-api")
+receipt = audit.emit(
+    "document.delete",
+    actor={"type": "user", "id": "u-123"},
+    resource={"type": "document", "id": "doc-42"},
+)
+receipt.link  # the event's place in the chain, checked against what was sent
+```
+
+Rejected events raise `EventRejected`; exhausted retries raise `DeliveryFailed`. See
+[docs/client.md](docs/client.md).
+
 ## Project layout
 
 ```
 src/tamper_evident_audit/   core library: event schema, canonical JSON, hash chain,
                             PostgreSQL migrations (sql/) and the migration runner
+  client.py                 sender library: AuditClient.emit()
   service/                  HTTP intake service (POST /v1/events) and event stores
 tests/                      unit tests
 test-vectors/               published hash chain test vectors

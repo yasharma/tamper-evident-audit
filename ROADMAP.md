@@ -8,7 +8,7 @@ One small, tested step at a time. Ticked items are done.
 - [x] 4. Hash chain: event digest, chain link, published test vectors
 - [x] 5. PostgreSQL schema and migrations; append-only enforced by triggers
 - [x] 6. Audit service: `POST /v1/events` intake with validation and idempotency
-- [ ] 7. Client library: `emit()` for sending events
+- [x] 7. Client library: `emit()` for sending events
 - [ ] 8. Client transactional outbox and relay (at-least-once delivery)
 - [ ] 9. Masking of secrets and personal data in event details
 - [ ] 10. Authentication: generic OIDC / JWT for senders and readers
