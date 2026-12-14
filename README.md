@@ -149,12 +149,36 @@ receipt.link  # the event's place in the chain, checked against what was sent
 Rejected events raise `EventRejected`; exhausted retries raise `DeliveryFailed`. See
 [docs/client.md](docs/client.md).
 
+## Transactional outbox
+
+To never lose an event, write it to an `audit_outbox` table in your own database, in the
+same transaction as the business change, and let a relay deliver it (at least once; the
+service stores it once).
+
+```python
+from tamper_evident_audit.outbox import Outbox
+
+outbox = Outbox(source="files-api")
+with conn.transaction():  # a psycopg connection to your database
+    conn.execute("DELETE FROM documents WHERE id = %s", (doc_id,))
+    outbox.record(conn, "document.delete", actor=actor, resource={"type": "document", "id": doc_id})
+```
+
+```bash
+python -m tamper_evident_audit.outbox --database-url postgresql://... install
+python -m tamper_evident_audit.outbox --database-url postgresql://... \
+    relay --service-url https://audit.example.internal
+```
+
+See [docs/outbox.md](docs/outbox.md).
+
 ## Project layout
 
 ```
 src/tamper_evident_audit/   core library: event schema, canonical JSON, hash chain,
                             PostgreSQL migrations (sql/) and the migration runner
   client.py                 sender library: AuditClient.emit()
+  outbox/                   sender-side transactional outbox and relay
   service/                  HTTP intake service (POST /v1/events) and event stores
 tests/                      unit tests
 test-vectors/               published hash chain test vectors

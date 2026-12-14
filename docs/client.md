@@ -49,8 +49,8 @@ mapping without `source` gets the client's. `event_id` defaults to a new UUID4 a
 
 `emit()` blocks until one of those outcomes. It is not durable on its own: if the
 process dies or the service stays down past the last retry, the event exists only in
-the exception. The transactional outbox and relay (next roadmap step) build on this
-client to close that gap.
+the exception. The [transactional outbox and relay](outbox.md) build on this client to
+close that gap.
 
 ## Errors
 

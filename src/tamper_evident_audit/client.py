@@ -24,9 +24,8 @@ What it does for each event:
 * checks the returned chain link: its ``event_digest`` must equal the digest computed
   locally and its ``entry_hash`` must match its other fields.
 
-``emit`` blocks until the event is stored or delivery has definitely failed. Delivery
-that survives crashes and outages (an outbox written in the business transaction, plus a
-relay) is a separate component built on top of this client.
+``emit`` blocks until the event is stored or delivery has definitely failed. For delivery
+that survives crashes and outages, see :mod:`tamper_evident_audit.outbox`.
 """
 
 from __future__ import annotations
@@ -59,6 +58,7 @@ __all__ = [
     "InvalidReceipt",
     "Receipt",
     "Transport",
+    "build_event",
     "urllib_transport",
 ]
 
@@ -242,6 +242,43 @@ def _retry_after(headers: Mapping[str, str]) -> float | None:
 # --------------------------------------------------------------------------- client
 
 
+def build_event(
+    action: str,
+    *,
+    source: str | None,
+    actor: Actor | Mapping[str, Any],
+    resource: Resource | Mapping[str, Any],
+    outcome: Outcome | str = Outcome.SUCCESS,
+    context: Context | Mapping[str, Any] | None = None,
+    details: Mapping[str, Any] | None = None,
+    event_id: str | uuid.UUID | None = None,
+    occurred_at: datetime | None = None,
+) -> AuditEvent:
+    """Build and validate an event with the client's defaults.
+
+    ``context`` defaults to ``{"source": source}``; a context mapping without
+    ``source`` gets ``source``. ``event_id`` defaults to a new UUID4 and ``occurred_at``
+    to now (UTC). Raises :class:`~tamper_evident_audit.errors.ValidationError`, or
+    :class:`ValueError` when no source is known.
+    """
+    if context is None:
+        if source is None:
+            raise ValueError("pass context=... or give a default source=...")
+        context = Context(source=source)
+    elif isinstance(context, Mapping) and "source" not in context and source:
+        context = {**context, "source": source}
+    return AuditEvent(
+        event_id=str(event_id or uuid.uuid4()),
+        occurred_at=occurred_at or datetime.now(UTC),
+        actor=actor,  # type: ignore[arg-type]  # mappings are parsed by validation
+        action=action,
+        resource=resource,  # type: ignore[arg-type]
+        outcome=outcome,  # type: ignore[arg-type]
+        context=context,  # type: ignore[arg-type]
+        details=dict(details or {}),
+    )
+
+
 def _user_agent() -> str:
     from . import __version__
 
@@ -316,21 +353,16 @@ class AuditClient:
         occurred_at: datetime | None = None,
     ) -> AuditEvent:
         """Build and validate an event, filling in the defaults :meth:`emit` uses."""
-        if context is None:
-            if self.source is None:
-                raise ValueError("pass context=... or create the client with source=...")
-            context = Context(source=self.source)
-        elif isinstance(context, Mapping) and "source" not in context and self.source:
-            context = {**context, "source": self.source}
-        return AuditEvent(
-            event_id=str(event_id or uuid.uuid4()),
-            occurred_at=occurred_at or datetime.now(UTC),
-            actor=actor,  # type: ignore[arg-type]  # mappings are parsed by validation
-            action=action,
-            resource=resource,  # type: ignore[arg-type]
-            outcome=outcome,  # type: ignore[arg-type]
-            context=context,  # type: ignore[arg-type]
-            details=dict(details or {}),
+        return build_event(
+            action,
+            source=self.source,
+            actor=actor,
+            resource=resource,
+            outcome=outcome,
+            context=context,
+            details=details,
+            event_id=event_id,
+            occurred_at=occurred_at,
         )
 
     def emit(

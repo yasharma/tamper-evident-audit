@@ -9,3 +9,4 @@ storage, delivery guarantees, checkpoints and the threat model.
 - [PostgreSQL storage](storage.md)
 - [Audit service: event intake](service.md)
 - [Client library: `emit()`](client.md)
+- [Transactional outbox and relay](outbox.md)
