@@ -46,6 +46,10 @@ the database (raising `ValidationError`), stores its RFC 8785 canonical JSON, an
 the `AuditEvent`. It never commits: the row becomes visible only when your transaction
 does. `enqueue(conn, event)` does the same for a ready-made event.
 
+`details` are [masked](masking.md) before the event is built, so secrets and personal
+data never reach the outbox table either. `Outbox(masker=...)` takes a custom `Masker`,
+or `None` to turn masking off.
+
 Enqueuing the identical event twice is a no-op; a different event under a used
 `event_id` raises `OutboxConflict`.
 

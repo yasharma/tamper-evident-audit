@@ -172,12 +172,32 @@ python -m tamper_evident_audit.outbox --database-url postgresql://... \
 
 See [docs/outbox.md](docs/outbox.md).
 
+## Masking
+
+Because the log can never be edited, secrets and personal data are masked in `details`
+**on the sender**, before the event is hashed, enqueued or sent. This is on by default
+in `AuditClient` and `Outbox`.
+
+```python
+from tamper_evident_audit import Masker
+
+Masker().mask({"password": "hunter2", "note": "mail bob@example.com"})
+# {"password": "[REDACTED]", "note": "mail [REDACTED:email]"}
+```
+
+Values under secret keys (`password`, `api_key`, `Authorization`, ...) and personal-data
+keys (`email`, `phone`, `date_of_birth`, ...) are redacted. JWTs, bearer credentials,
+private keys, URL passwords, email addresses and card numbers are masked inside any
+string. With a `pseudonym_key`, personal values become stable HMAC pseudonyms instead,
+so events can still be correlated. See [docs/masking.md](docs/masking.md).
+
 ## Project layout
 
 ```
 src/tamper_evident_audit/   core library: event schema, canonical JSON, hash chain,
                             PostgreSQL migrations (sql/) and the migration runner
   client.py                 sender library: AuditClient.emit()
+  masking.py                masking of secrets and personal data in details
   outbox/                   sender-side transactional outbox and relay
   service/                  HTTP intake service (POST /v1/events) and event stores
 tests/                      unit tests

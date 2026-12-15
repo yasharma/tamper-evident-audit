@@ -14,6 +14,7 @@ The client needs only the standard library::
 
 What it does for each event:
 
+* masks secrets and personal data in ``details`` (see :mod:`tamper_evident_audit.masking`);
 * builds and validates an :class:`~tamper_evident_audit.schema.AuditEvent` locally, filling
   in a fresh ``event_id`` and ``occurred_at`` unless given, so schema mistakes raise
   :class:`~tamper_evident_audit.errors.ValidationError` before anything is sent;
@@ -46,6 +47,7 @@ from typing import Any, Protocol
 from .canonical import canonicalize
 from .chain import ChainLink, entry_hash, event_digest
 from .errors import FieldError
+from .masking import DEFAULT_MASKER, Masker
 from .schema import Actor, AuditEvent, Context, Outcome, Resource
 
 __all__ = [
@@ -253,13 +255,16 @@ def build_event(
     details: Mapping[str, Any] | None = None,
     event_id: str | uuid.UUID | None = None,
     occurred_at: datetime | None = None,
+    masker: Masker | None = DEFAULT_MASKER,
 ) -> AuditEvent:
     """Build and validate an event with the client's defaults.
 
     ``context`` defaults to ``{"source": source}``; a context mapping without
     ``source`` gets ``source``. ``event_id`` defaults to a new UUID4 and ``occurred_at``
-    to now (UTC). Raises :class:`~tamper_evident_audit.errors.ValidationError`, or
-    :class:`ValueError` when no source is known.
+    to now (UTC). ``details`` are passed through ``masker`` first (see
+    :mod:`tamper_evident_audit.masking`); ``masker=None`` sends them unmasked. Raises
+    :class:`~tamper_evident_audit.errors.ValidationError`, or :class:`ValueError` when no
+    source is known.
     """
     if context is None:
         if source is None:
@@ -267,6 +272,8 @@ def build_event(
         context = Context(source=source)
     elif isinstance(context, Mapping) and "source" not in context and source:
         context = {**context, "source": source}
+    if details and masker is not None:
+        details = masker.mask(details)
     return AuditEvent(
         event_id=str(event_id or uuid.uuid4()),
         occurred_at=occurred_at or datetime.now(UTC),
@@ -294,7 +301,9 @@ class AuditClient:
     the wait before try *n* + 1 is a random fraction of
     ``min(max_backoff, backoff * 2 ** (n - 1))`` seconds, or the server's
     ``Retry-After`` (capped at ``max_backoff``). ``transport``, ``sleep`` and ``jitter``
-    (returns a float in ``[0, 1)``) exist for tests and custom HTTP stacks.
+    (returns a float in ``[0, 1)``) exist for tests and custom HTTP stacks. ``masker``
+    masks secrets and personal data in ``details`` before an event is built (see
+    :mod:`tamper_evident_audit.masking`); pass ``None`` to turn masking off.
 
     A client holds no connections and is safe to share between threads.
     """
@@ -312,6 +321,7 @@ class AuditClient:
         transport: Transport = urllib_transport,
         sleep: Callable[[float], None] = time.sleep,
         jitter: Callable[[], float] = random.random,
+        masker: Masker | None = DEFAULT_MASKER,
     ) -> None:
         parts = urllib.parse.urlsplit(base_url)
         if parts.scheme not in ("http", "https") or not parts.netloc:
@@ -326,6 +336,7 @@ class AuditClient:
             Context(source=source)  # validate early
         self.url = base_url.rstrip("/") + EVENTS_PATH
         self.source = source
+        self.masker = masker
         self.timeout = timeout
         self.max_attempts = max_attempts
         self.backoff = backoff
@@ -363,6 +374,7 @@ class AuditClient:
             details=details,
             event_id=event_id,
             occurred_at=occurred_at,
+            masker=self.masker,
         )
 
     def emit(
@@ -398,7 +410,8 @@ class AuditClient:
         """Deliver a ready-made event, retrying transient failures.
 
         Returns a :class:`Receipt`; raises :class:`EventRejected`,
-        :class:`DeliveryFailed` or :class:`InvalidReceipt`.
+        :class:`DeliveryFailed` or :class:`InvalidReceipt`. The event is sent as is:
+        masking happens when an event is built, not here.
         """
         body = canonicalize(event.to_dict())
         reason = ""

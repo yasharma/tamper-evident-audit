@@ -10,7 +10,7 @@ One small, tested step at a time. Ticked items are done.
 - [x] 6. Audit service: `POST /v1/events` intake with validation and idempotency
 - [x] 7. Client library: `emit()` for sending events
 - [x] 8. Client transactional outbox and relay (at-least-once delivery)
-- [ ] 9. Masking of secrets and personal data in event details
+- [x] 9. Masking of secrets and personal data in event details
 - [ ] 10. Authentication: generic OIDC / JWT for senders and readers
 - [ ] 11. Read API: search and fetch events with filters and pagination
 - [ ] 12. Chain verifier CLI (full and incremental)

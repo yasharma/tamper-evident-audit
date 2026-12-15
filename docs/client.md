@@ -32,6 +32,9 @@ mapping without `source` gets the client's. `event_id` defaults to a new UUID4 a
 
 ## What `emit()` guarantees
 
+- **Masked before anything else.** Secrets and personal data in `details` are
+  masked before the event is built (see [masking](masking.md)); pass `masker=None` to
+  the client to turn this off.
 - **Validated before sending.** The event is built and checked locally, so a bad
   field raises `ValidationError` listing every problem and nothing is sent.
 - **Safe retries.** Network errors (any `OSError`, including timeouts) and transient
@@ -77,6 +80,7 @@ AuditClient(
     backoff=0.2,
     max_backoff=10.0,
     transport=urllib_transport,  # swap in your own HTTP stack
+    masker=DEFAULT_MASKER,  # a Masker for details, or None for no masking
 )
 ```
 

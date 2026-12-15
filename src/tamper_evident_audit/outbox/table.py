@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..canonical import canonicalize_str
 from ..client import build_event
+from ..masking import DEFAULT_MASKER, Masker
 from ..schema import Actor, AuditEvent, Context, Outcome, Resource
 
 if TYPE_CHECKING:
@@ -88,7 +89,8 @@ class Outbox:
 
     ``record`` takes the same arguments as
     :meth:`~tamper_evident_audit.client.AuditClient.emit`, plus the connection whose
-    transaction the event should join::
+    transaction the event should join. ``details`` are masked by ``masker`` before the
+    event is stored (``None`` turns masking off)::
 
         outbox = Outbox(source="files-api")
         with conn.transaction():
@@ -96,10 +98,13 @@ class Outbox:
             outbox.record(conn, "document.delete", actor=..., resource=...)
     """
 
-    def __init__(self, *, source: str | None = None) -> None:
+    def __init__(
+        self, *, source: str | None = None, masker: Masker | None = DEFAULT_MASKER
+    ) -> None:
         if source is not None:
             Context(source=source)  # validate early
         self.source = source
+        self.masker = masker
 
     def record(
         self,
@@ -129,6 +134,7 @@ class Outbox:
             details=details,
             event_id=event_id,
             occurred_at=occurred_at,
+            masker=self.masker,
         )
         enqueue(conn, event)
         return event

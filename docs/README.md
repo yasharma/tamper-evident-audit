@@ -10,3 +10,4 @@ storage, delivery guarantees, checkpoints and the threat model.
 - [Audit service: event intake](service.md)
 - [Client library: `emit()`](client.md)
 - [Transactional outbox and relay](outbox.md)
+- [Masking secrets and personal data](masking.md)
