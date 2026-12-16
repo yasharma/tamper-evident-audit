@@ -7,6 +7,8 @@ Responses:
   the body holds the existing link. Senders can therefore retry freely.
 * ``400`` malformed JSON, ``413`` body too large, ``415`` not JSON, ``422`` schema
   violation, ``409`` the ``event_id`` is taken by an event with different content.
+* ``401`` no valid bearer token, ``403`` the token lacks the ``audit.write`` scope (only
+  when the app has an authenticator; see :mod:`.auth`).
 
 Errors use RFC 9457 problem details (``application/problem+json``); schema violations
 list every problem under ``errors`` as ``{"path", "message"}`` objects.
@@ -24,6 +26,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from .auth import SCOPE_WRITE, Authenticator, AuthError, Principal, bearer_token
 from .intake import MAX_BODY_BYTES, IntakeError, parse_event
 from .store import AppendResult, EventStore, IdempotencyConflict
 
@@ -35,7 +38,11 @@ PROBLEM_JSON = "application/problem+json"
 
 
 def problem(
-    status: int, title: str, detail: str, errors: list[dict[str, str]] | None = None
+    status: int,
+    title: str,
+    detail: str,
+    errors: list[dict[str, str]] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     """An RFC 9457 problem details response."""
     body: dict[str, Any] = {
@@ -46,7 +53,38 @@ def problem(
     }
     if errors:
         body["errors"] = errors
-    return JSONResponse(body, status_code=status, media_type=PROBLEM_JSON)
+    return JSONResponse(body, status_code=status, media_type=PROBLEM_JSON, headers=headers)
+
+
+_AUTH_TITLES = {
+    400: "Malformed credentials",
+    401: "Unauthorized",
+    403: "Forbidden",
+    503: "Authentication unavailable",
+}
+
+
+def _auth_problem(exc: AuthError) -> JSONResponse:
+    headers = {"www-authenticate": exc.challenge()} if exc.status in (400, 401, 403) else None
+    title = _AUTH_TITLES.get(exc.status, "Unauthorized")
+    return problem(exc.status, title, exc.description, headers=headers)
+
+
+async def _authorize(
+    request: Request, authenticator: Authenticator | None, scope: str
+) -> Principal | None:
+    """Authenticate the request and require ``scope``; ``None`` when auth is off.
+
+    The principal is also kept in ``request.state.principal`` for handlers and logs.
+    """
+    if authenticator is None:
+        return None
+    token = bearer_token(request.headers.get("authorization"))
+    principal = await authenticator.authenticate(token)
+    if scope not in principal.scopes:
+        raise AuthError.insufficient_scope(scope)
+    request.state.principal = principal
+    return principal
 
 
 def _is_json(content_type: str | None) -> bool:
@@ -81,14 +119,22 @@ def _accepted(result: AppendResult) -> JSONResponse:
 def create_app(
     store: EventStore,
     *,
+    authenticator: Authenticator | None,
     lifespan: Callable[[Starlette], AbstractAsyncContextManager[None]] | None = None,
 ) -> Starlette:
     """Build the service around ``store``.
 
-    ``lifespan`` is passed to Starlette, e.g. to open and close a connection pool.
+    ``authenticator`` checks each request's bearer token (see :mod:`.auth`). It must be
+    passed explicitly; ``None`` turns authentication off, which is only for tests or a
+    fully trusted network. ``lifespan`` is passed to Starlette, e.g. to open and close
+    a connection pool.
     """
 
     async def post_event(request: Request) -> JSONResponse:
+        try:
+            await _authorize(request, authenticator, SCOPE_WRITE)
+        except AuthError as exc:
+            return _auth_problem(exc)
         try:
             if not _is_json(request.headers.get("content-type")):
                 raise IntakeError(

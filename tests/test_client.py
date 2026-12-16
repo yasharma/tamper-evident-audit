@@ -33,7 +33,7 @@ class AppTransport:
     """Routes requests into the real ASGI app; can inject failures before it."""
 
     def __init__(self, store: MemoryEventStore) -> None:
-        self.http = TestClient(create_app(store))
+        self.http = TestClient(create_app(store, authenticator=None))
         self.calls: list[tuple[str, bytes, dict[str, str], float]] = []
         self.script: list[HttpResponse | OSError] = []
 
@@ -334,7 +334,9 @@ def live_url(store: MemoryEventStore) -> Iterator[str]:
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(create_app(store), log_level="warning"))
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(store, authenticator=None), log_level="warning")
+    )
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     try:

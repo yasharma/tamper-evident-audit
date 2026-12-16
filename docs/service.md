@@ -9,24 +9,36 @@ described in [storage.md](storage.md).
 pip install 'tamper-evident-audit[service]'
 python -m tamper_evident_audit.migrate --database-url postgresql://owner@db/audit
 python -m tamper_evident_audit.service --database-url postgresql://writer@db/audit \
+    --oidc-issuer https://idp.example.internal/realms/main --oidc-audience audit-service \
     --host 0.0.0.0 --port 8080 --pool-size 10
 ```
 
 `--database-url` defaults to `$DATABASE_URL`. The service's database role needs only
 `INSERT` and `SELECT` on `audit_events`. The listener speaks plain HTTP; put it behind
-a TLS-terminating proxy. Authentication arrives in a later roadmap step, so until then
-expose it only to trusted networks.
+a TLS-terminating proxy.
+
+Callers authenticate with OIDC / JWT bearer tokens; sending events needs the
+`audit.write` scope. See [auth.md](auth.md) for the options, the checks and the
+`--insecure-no-auth` switch for local testing.
 
 To embed it in your own ASGI setup, build the app around any store:
 
 ```python
-from tamper_evident_audit.service import MemoryEventStore, create_app
+from tamper_evident_audit.service import (
+    JWTAuthenticator,
+    MemoryEventStore,
+    RemoteJWKS,
+    create_app,
+)
 
-app = create_app(MemoryEventStore())  # in-memory: for tests and demos only
+issuer = "https://idp.example.internal/realms/main"
+auth = JWTAuthenticator(issuer=issuer, audience="audit-service", keys=RemoteJWKS(issuer=issuer))
+app = create_app(MemoryEventStore(), authenticator=auth)  # in-memory: tests and demos only
 ```
 
-`tamper_evident_audit.service.postgres.create_postgres_app(url)` returns the
-PostgreSQL-backed app with a connection pool tied to the app's lifespan.
+`authenticator` is required; pass `None` to turn authentication off.
+`tamper_evident_audit.service.postgres.create_postgres_app(url, authenticator=...)`
+returns the PostgreSQL-backed app with a connection pool tied to the app's lifespan.
 
 ## `POST /v1/events`
 
@@ -34,7 +46,8 @@ The body is one event as JSON (`Content-Type: application/json`, or any
 `application/*+json`), in the shape described in [event-schema.md](event-schema.md).
 
 ```bash
-curl -sS http://localhost:8080/v1/events -H 'content-type: application/json' -d '{
+curl -sS http://localhost:8080/v1/events -H "authorization: Bearer $TOKEN" \
+    -H 'content-type: application/json' -d '{
   "event_id": "0b6c3a2e-5f1d-4c7a-9e8b-2d4f6a8c0e1f",
   "occurred_at": "2024-01-31T12:00:00Z",
   "actor": {"type": "user", "id": "u-123"},
@@ -61,12 +74,14 @@ A stored event is answered with its chain link:
 |---|---|
 | `201 Created` | the event was appended to the chain |
 | `200 OK` | this exact event was already stored; the body holds its existing link |
-| `400 Bad Request` | the body is not one well-formed JSON document |
+| `400 Bad Request` | the body is not one well-formed JSON document, or a malformed `Authorization` header |
+| `401 Unauthorized` | no valid bearer token ([auth.md](auth.md)) |
+| `403 Forbidden` | the token lacks the `audit.write` scope |
 | `409 Conflict` | the `event_id` is already used by an event with different content |
 | `413 Content Too Large` | the body exceeds 64 KiB |
 | `415 Unsupported Media Type` | the body is not declared as JSON |
 | `422 Unprocessable Content` | the event does not match the schema |
-| `503 Service Unavailable` | the store failed; nothing was stored, retry later |
+| `503 Service Unavailable` | the store failed, or the token signing keys cannot be loaded; nothing was stored, retry later |
 
 Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details
 (`application/problem+json`). A `422` lists every problem at once:

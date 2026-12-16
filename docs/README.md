@@ -11,3 +11,4 @@ storage, delivery guarantees, checkpoints and the threat model.
 - [Client library: `emit()`](client.md)
 - [Transactional outbox and relay](outbox.md)
 - [Masking secrets and personal data](masking.md)
+- [Authentication: OIDC / JWT bearer tokens](auth.md)

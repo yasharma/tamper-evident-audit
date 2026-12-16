@@ -7,7 +7,8 @@ Each pass (:meth:`Relay.run_once`) runs in one transaction:
 2. send each with :meth:`AuditClient.send <tamper_evident_audit.client.AuditClient.send>`;
 3. delete delivered rows; reschedule rows that hit a transient failure with capped
    exponential backoff; park rows the service refused (``failed_at`` is set) for an
-   operator to inspect, fix or :func:`requeue_failed`.
+   operator to inspect, fix or :func:`requeue_failed`. A ``401`` / ``403`` counts as
+   transient: it is the relay's credentials that need fixing, not the event.
 
 A transient failure means the service is unreachable or overloaded, so the rest of the
 batch is left for the next pass instead of being tried now.
@@ -28,7 +29,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
-from ..client import AuditClient, DeliveryFailed, EventRejected, InvalidReceipt, Receipt
+from ..client import (
+    AuditClient,
+    DeliveryFailed,
+    EventRejected,
+    InvalidReceipt,
+    Receipt,
+    Unauthorized,
+)
 from ..schema import AuditEvent
 
 if TYPE_CHECKING:
@@ -83,6 +91,8 @@ def deliver(client: AuditClient, canonical_event: str) -> Delivery:
         receipt = client.send(event)
     except DeliveryFailed as exc:
         return Delivery("retry", str(exc))
+    except Unauthorized as exc:  # the relay's credentials, not the event, are the problem
+        return Delivery("retry", f"{type(exc).__name__}: {exc}")
     except (EventRejected, InvalidReceipt) as exc:
         return Delivery("failed", f"{type(exc).__name__}: {exc}")
     return Delivery("delivered", receipt=receipt)

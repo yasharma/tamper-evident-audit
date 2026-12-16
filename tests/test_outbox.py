@@ -23,7 +23,7 @@ class ServiceTransport:
     """Sends requests into the real ASGI app, after replaying any scripted answers."""
 
     def __init__(self, store: MemoryEventStore) -> None:
-        self.http = TestClient(create_app(store))
+        self.http = TestClient(create_app(store, authenticator=None))
         self.script: list[HttpResponse | OSError] = []
         self.calls = 0
 

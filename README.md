@@ -120,13 +120,33 @@ The service accepts events at `POST /v1/events` and appends them to the PostgreS
 
 ```bash
 pip install 'tamper-evident-audit[service]'
-python -m tamper_evident_audit.service --database-url postgresql://user:pass@host/db
+python -m tamper_evident_audit.service --database-url postgresql://user:pass@host/db \
+    --oidc-issuer https://idp.example.internal/realms/main --oidc-audience audit-service
 ```
 
 A new event gets `201` with its chain link. Senders choose `event_id`, so retries are
 safe: resending the same event gets `200` with the original link, while different
 content under a used `event_id` gets `409`. Invalid events get `422` listing every
 problem, as RFC 9457 problem details. See [docs/service.md](docs/service.md).
+
+## Authentication
+
+Callers present OIDC / OAuth 2.0 JWT access tokens from your identity provider as
+bearer tokens. The service finds the provider's signing keys through OIDC discovery,
+accepts only asymmetric signatures, checks issuer, audience and expiry, and requires
+the `audit.write` scope to send events (`audit.read` will guard the read API). Senders
+get tokens with the client credentials grant:
+
+```python
+from tamper_evident_audit.oauth import ClientCredentials
+
+token = ClientCredentials(
+    token_url, client_id="files-api", client_secret=secret, scope="audit.write"
+)
+audit = AuditClient("https://audit.example.internal", source="files-api", token=token)
+```
+
+See [docs/auth.md](docs/auth.md).
 
 ## Sending events
 
@@ -198,8 +218,10 @@ src/tamper_evident_audit/   core library: event schema, canonical JSON, hash cha
                             PostgreSQL migrations (sql/) and the migration runner
   client.py                 sender library: AuditClient.emit()
   masking.py                masking of secrets and personal data in details
+  oauth.py                  sender access tokens (OAuth 2.0 client credentials)
   outbox/                   sender-side transactional outbox and relay
-  service/                  HTTP intake service (POST /v1/events) and event stores
+  service/                  HTTP intake service (POST /v1/events), event stores and
+                            JWT bearer authentication (auth.py)
 tests/                      unit tests
 test-vectors/               published hash chain test vectors
 docs/                       design notes

@@ -44,7 +44,7 @@ def store() -> MemoryEventStore:
 
 @pytest.fixture
 def client(store: MemoryEventStore) -> Iterator[TestClient]:
-    with TestClient(create_app(store)) as test_client:
+    with TestClient(create_app(store, authenticator=None)) as test_client:
         yield test_client
 
 
@@ -153,7 +153,7 @@ def test_store_failure_is_503_and_logged(caplog: pytest.LogCaptureFixture) -> No
         async def append(self, event_id: str, canonical_event: str) -> AppendResult:
             raise OSError("database is down")
 
-    with TestClient(create_app(BrokenStore())) as client:
+    with TestClient(create_app(BrokenStore(), authenticator=None)) as client:
         body = assert_problem(client.post(URL, json=make_event()), 503)
     assert "retry" in body["detail"]
     assert "database is down" in caplog.text
@@ -186,5 +186,7 @@ def test_cli_requires_a_database(monkeypatch: pytest.MonkeyPatch) -> None:
         _parse_args([])
     with pytest.raises(SystemExit):
         _parse_args(["--database-url", "postgresql://h/db", "--pool-size", "0"])
-    args = _parse_args(["--database-url", "postgresql://h/db", "--port", "9000"])
+    args = _parse_args(
+        ["--database-url", "postgresql://h/db", "--port", "9000", "--insecure-no-auth"]
+    )
     assert (args.host, args.port, args.pool_size) == ("127.0.0.1", 9000, 10)

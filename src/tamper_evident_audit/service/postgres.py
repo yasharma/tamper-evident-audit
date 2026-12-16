@@ -21,6 +21,7 @@ from starlette.applications import Starlette
 
 from ..chain import ChainLink
 from .app import create_app
+from .auth import Authenticator
 from .store import AppendResult, IdempotencyConflict
 
 if TYPE_CHECKING:
@@ -64,8 +65,17 @@ class PostgresEventStore:
         return AppendResult(event_id, ChainLink(*existing[1:]), created=False)
 
 
-def create_postgres_app(database_url: str, *, min_size: int = 1, max_size: int = 10) -> Starlette:
-    """The service backed by PostgreSQL; the pool opens and closes with the app."""
+def create_postgres_app(
+    database_url: str,
+    *,
+    authenticator: Authenticator | None,
+    min_size: int = 1,
+    max_size: int = 10,
+) -> Starlette:
+    """The service backed by PostgreSQL; the pool opens and closes with the app.
+
+    ``authenticator`` is passed to :func:`~.app.create_app` (``None``: no authentication).
+    """
     from psycopg_pool import AsyncConnectionPool
 
     pool: AsyncConnectionPool[Any] = AsyncConnectionPool(
@@ -80,4 +90,4 @@ def create_postgres_app(database_url: str, *, min_size: int = 1, max_size: int =
         finally:
             await pool.close()
 
-    return create_app(PostgresEventStore(pool), lifespan=lifespan)
+    return create_app(PostgresEventStore(pool), authenticator=authenticator, lifespan=lifespan)

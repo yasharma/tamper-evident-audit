@@ -48,7 +48,7 @@ def conninfo(pg_url: str, pg_schema: str, db: Any) -> str:
 
 @pytest.fixture
 def client(conninfo: str) -> Iterator[TestClient]:
-    with TestClient(create_postgres_app(conninfo, max_size=2)) as test_client:
+    with TestClient(create_postgres_app(conninfo, authenticator=None, max_size=2)) as test_client:
         yield test_client
 
 

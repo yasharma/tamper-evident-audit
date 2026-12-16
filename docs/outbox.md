@@ -86,7 +86,8 @@ Each pass, in one transaction:
 |---|---|
 | stored (`201`), or already stored (`200`) | deleted |
 | `DeliveryFailed` (network error, `5xx`, `429`, …) | `attempts + 1`, `last_error` set, `next_attempt_at` pushed back; **the pass stops** — the service is struggling |
-| `EventRejected` (`4xx`) or `InvalidReceipt` | `attempts + 1`, `last_error` set, `failed_at` set: parked |
+| `Unauthorized` (`401`, `403`, or no token could be obtained) | treated like `DeliveryFailed`: the relay's credentials need fixing, not the event |
+| `EventRejected` (other `4xx`) or `InvalidReceipt` | `attempts + 1`, `last_error` set, `failed_at` set: parked |
 
 A row that failed transiently for the *n*-th time waits a random time between half and
 all of `min(max_retry_backoff, retry_backoff · 2ⁿ⁻¹)` seconds (defaults 1 s and 300 s).
@@ -97,6 +98,22 @@ Parked rows are skipped until an operator looks at `last_error`, fixes the cause
 runs `python -m tamper_evident_audit.outbox requeue` (or `requeue_failed(conn)`).
 
 The relay reconnects after database errors (`OperationalError`, `InterfaceError`).
+
+### Authentication
+
+When the audit service requires tokens (see [auth.md](auth.md)), let the relay get
+them with the OAuth 2.0 client credentials grant:
+
+```bash
+export AUDIT_CLIENT_SECRET=...   # only from the environment, never a flag
+python -m tamper_evident_audit.outbox --database-url postgresql://... \
+    relay --service-url https://audit.example.internal \
+    --token-url https://idp.example.internal/oauth2/token --client-id files-api
+```
+
+`--token-url` / `AUDIT_TOKEN_URL` and `--client-id` / `AUDIT_CLIENT_ID` turn it on;
+`--scope` (default `audit.write`) and `--audience` / `AUDIT_TOKEN_AUDIENCE` are
+optional. From Python, pass `token=ClientCredentials(...)` to the relay's `AuditClient`.
 
 ## Guarantees
 

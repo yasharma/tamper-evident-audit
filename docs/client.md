@@ -64,6 +64,7 @@ All inherit from `EmitError`.
 | `EventRejected` | the service answered `4xx` (other than `408`/`425`/`429`). `status`, `title`, `detail` and the field `errors` come from the RFC 9457 body. `409` means the `event_id` already holds a different event. | no — fix the event |
 | `DeliveryFailed` | every attempt failed, or an unexpected status (e.g. `3xx`). `attempts` and `reason` say why. The event may or may not be stored. | yes — resending the same event is safe |
 | `InvalidReceipt` | the service claimed success with a link that does not match the event | investigate |
+| `Unauthorized` | a subclass of `EventRejected`: `401` / `403`, or no access token could be obtained. The event may be fine. | yes — after fixing credentials |
 
 Invalid input raises `ValidationError` (or `ValueError` when no `source` is known)
 before any request.
@@ -74,7 +75,8 @@ before any request.
 AuditClient(
     base_url,  # http:// or https:// service root
     source=None,  # default context.source
-    headers=None,  # extra headers on every request, e.g. Authorization
+    token=None,  # access token provider, e.g. ClientCredentials(...); see auth.md
+    headers=None,  # extra headers on every request
     timeout=5.0,  # seconds per attempt
     max_attempts=5,
     backoff=0.2,
@@ -94,3 +96,20 @@ A transport is any callable `(url, body, headers, timeout) -> HttpResponse` that
 proxy environment variables, and uses Python's default TLS context (certificates and host names are verified).
 
 A client keeps no connections or mutable state and can be shared between threads.
+
+## Authentication
+
+The service requires an OIDC / JWT access token with the `audit.write` scope. Pass a
+token provider and the client adds `Authorization: Bearer ...` to every attempt:
+
+```python
+from tamper_evident_audit.oauth import ClientCredentials
+
+token = ClientCredentials(
+    token_url, client_id="files-api", client_secret=secret, scope="audit.write"
+)
+audit = AuditClient("https://audit.example.internal", source="files-api", token=token)
+```
+
+On a `401` the client asks the provider for a fresh token and retries once. See
+[auth.md](auth.md#senders-the-client-credentials-grant).

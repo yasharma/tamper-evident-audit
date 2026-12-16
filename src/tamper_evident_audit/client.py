@@ -59,7 +59,10 @@ __all__ = [
     "HttpResponse",
     "InvalidReceipt",
     "Receipt",
+    "TokenError",
+    "TokenProvider",
     "Transport",
+    "Unauthorized",
     "build_event",
     "urllib_transport",
 ]
@@ -119,6 +122,31 @@ class DeliveryFailed(EmitError):
 
 class InvalidReceipt(EmitError):
     """The service answered success, but its chain link does not fit the event sent."""
+
+
+class Unauthorized(EventRejected):
+    """The service refused the caller, not the event: ``401`` (no valid token) or ``403``
+    (the token lacks the ``audit.write`` scope), or no access token could be obtained.
+
+    The event itself may be fine, so it is worth sending again once credentials are fixed.
+    """
+
+
+class TokenError(Exception):
+    """A token provider cannot get an access token and retrying will not help (e.g. the
+    client credentials were refused). Transient failures are raised as :class:`OSError`.
+    """
+
+
+class TokenProvider(Protocol):
+    """Returns a current access token for ``Authorization: Bearer``.
+
+    Raise :class:`OSError` for transient failures and :class:`TokenError` for permanent
+    ones. If the provider also has an ``invalidate()`` method, the client calls it when
+    the service answers ``401``, then retries once with a fresh token.
+    """
+
+    def __call__(self) -> str: ...
 
 
 # ------------------------------------------------------------------------ transport
@@ -216,7 +244,8 @@ def _parse_receipt(event: AuditEvent, response: HttpResponse) -> Receipt:
 
 
 def _rejection(response: HttpResponse) -> EventRejected:
-    """Turn a ``4xx`` answer into :class:`EventRejected`, reading problem details if any."""
+    """Turn a ``4xx`` answer into :class:`EventRejected` (or :class:`Unauthorized` for
+    ``401`` / ``403``), reading problem details if any."""
     title, detail, errors = f"HTTP {response.status}", "", ()
     try:
         problem = json.loads(response.body)
@@ -232,7 +261,8 @@ def _rejection(response: HttpResponse) -> EventRejected:
                 for e in raw
                 if isinstance(e, dict)
             )
-    return EventRejected(response.status, title, detail, errors)
+    cls = Unauthorized if response.status in (401, 403) else EventRejected
+    return cls(response.status, title, detail, errors)
 
 
 def _retry_after(headers: Mapping[str, str]) -> float | None:
@@ -296,8 +326,10 @@ class AuditClient:
     """Sends events to one audit service.
 
     ``base_url`` is the service root (``http`` or ``https``). ``source`` becomes
-    ``context.source`` for events emitted without one. ``headers`` are added to every
-    request (e.g. an ``Authorization`` header). ``max_attempts`` bounds tries per event;
+    ``context.source`` for events emitted without one. ``token`` supplies a bearer access
+    token for every attempt (see :class:`TokenProvider` and
+    :class:`~tamper_evident_audit.oauth.ClientCredentials`); ``headers`` are added to
+    every request. ``max_attempts`` bounds tries per event;
     the wait before try *n* + 1 is a random fraction of
     ``min(max_backoff, backoff * 2 ** (n - 1))`` seconds, or the server's
     ``Retry-After`` (capped at ``max_backoff``). ``transport``, ``sleep`` and ``jitter``
@@ -313,6 +345,7 @@ class AuditClient:
         base_url: str,
         *,
         source: str | None = None,
+        token: TokenProvider | None = None,
         headers: Mapping[str, str] | None = None,
         timeout: float = 5.0,
         max_attempts: int = 5,
@@ -347,6 +380,7 @@ class AuditClient:
             "user-agent": _user_agent(),
             **{k.lower(): v for k, v in (headers or {}).items()},
         }
+        self._token = token
         self._transport = transport
         self._sleep = sleep
         self._jitter = jitter
@@ -409,21 +443,40 @@ class AuditClient:
     def send(self, event: AuditEvent) -> Receipt:
         """Deliver a ready-made event, retrying transient failures.
 
-        Returns a :class:`Receipt`; raises :class:`EventRejected`,
-        :class:`DeliveryFailed` or :class:`InvalidReceipt`. The event is sent as is:
-        masking happens when an event is built, not here.
+        Returns a :class:`Receipt`; raises :class:`EventRejected` (:class:`Unauthorized`
+        for credential problems), :class:`DeliveryFailed` or :class:`InvalidReceipt`. The
+        event is sent as is: masking happens when an event is built, not here.
+
+        With a token provider, a ``401`` answer invalidates the token and the next
+        attempt follows at once with a fresh one; a second ``401`` raises.
         """
         body = canonicalize(event.to_dict())
         reason = ""
+        refreshed = False
         for attempt in range(1, self.max_attempts + 1):
             retry_after: float | None = None
             try:
-                response = self._transport(self.url, body, self._headers, self.timeout)
+                headers = self._request_headers()
+                response = self._transport(self.url, body, headers, self.timeout)
+            except TokenError as exc:
+                raise Unauthorized(401, "No access token", str(exc)) from exc
             except OSError as exc:
                 reason = f"{type(exc).__name__}: {exc}"
             else:
                 if response.status in (200, 201):
                     return _parse_receipt(event, response)
+                if (
+                    response.status == 401
+                    and self._token is not None
+                    and not refreshed
+                    and attempt < self.max_attempts
+                ):
+                    refreshed = True
+                    invalidate = getattr(self._token, "invalidate", None)
+                    if callable(invalidate):
+                        invalidate()
+                    reason = "HTTP 401"
+                    continue
                 if response.status not in RETRYABLE_STATUSES:
                     if 400 <= response.status < 500:
                         raise _rejection(response)
@@ -435,6 +488,14 @@ class AuditClient:
             if attempt < self.max_attempts:
                 self._sleep(self._delay(attempt, retry_after))
         raise DeliveryFailed(event.event_id, self.max_attempts, reason)
+
+    def _request_headers(self) -> Mapping[str, str]:
+        if self._token is None:
+            return self._headers
+        token = self._token()
+        if not token or any(c.isspace() for c in token):
+            raise TokenError("the token provider returned an empty or malformed token")
+        return {**self._headers, "authorization": f"Bearer {token}"}
 
     def _delay(self, attempt: int, retry_after: float | None) -> float:
         if retry_after is not None:
