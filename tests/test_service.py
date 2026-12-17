@@ -144,8 +144,9 @@ def test_oversized_streamed_body_is_413(client: TestClient) -> None:
     assert_problem(response, 413)
 
 
-def test_only_post_is_allowed(client: TestClient) -> None:
-    assert client.get(URL).status_code == 405
+def test_only_get_and_post_are_allowed(client: TestClient) -> None:
+    assert client.put(URL, json=make_event()).status_code == 405
+    assert client.delete(f"{URL}/{uuid.uuid4()}").status_code == 405
 
 
 def test_store_failure_is_503_and_logged(caplog: pytest.LogCaptureFixture) -> None:

@@ -1,6 +1,6 @@
-"""The ASGI application: ``POST /v1/events``.
+"""The ASGI application: ``POST /v1/events`` to append, ``GET`` to read.
 
-Responses:
+``POST /v1/events`` responses:
 
 * ``201 Created`` — the event was appended; the body holds its chain link.
 * ``200 OK`` — the same event (same ``event_id``, identical content) was already stored;
@@ -10,6 +10,16 @@ Responses:
 * ``401`` no valid bearer token, ``403`` the token lacks the ``audit.write`` scope (only
   when the app has an authenticator; see :mod:`.auth`).
 
+Reading needs the ``audit.read`` scope:
+
+* ``GET /v1/events`` — a page of events matching the filters in the query string (see
+  :mod:`.query`), as ``{"events": [...], "next_cursor": ...}``; ``400`` for bad
+  parameters.
+* ``GET /v1/events/{event_id}`` — one event, or ``404``.
+
+Each event is served as ``{"event", "sequence", "prev_hash", "event_digest",
+"entry_hash", "recorded_at"}`` (see :meth:`.store.StoredEvent.to_dict`).
+
 Errors use RFC 9457 problem details (``application/problem+json``); schema violations
 list every problem under ``errors`` as ``{"path", "message"}`` objects.
 """
@@ -17,6 +27,7 @@ list every problem under ``errors`` as ``{"path", "message"}`` objects.
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any
@@ -26,8 +37,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from .auth import SCOPE_WRITE, Authenticator, AuthError, Principal, bearer_token
+from .auth import SCOPE_READ, SCOPE_WRITE, Authenticator, AuthError, Principal, bearer_token
 from .intake import MAX_BODY_BYTES, IntakeError, parse_event
+from .query import encode_cursor, parse_query
 from .store import AppendResult, EventStore, IdempotencyConflict
 
 __all__ = ["create_app"]
@@ -35,6 +47,8 @@ __all__ = ["create_app"]
 log = logging.getLogger(__name__)
 
 PROBLEM_JSON = "application/problem+json"
+#: Audit records must not linger in shared caches.
+_NO_STORE = {"cache-control": "no-store"}
 
 
 def problem(
@@ -142,8 +156,7 @@ def create_app(
                 )
             parsed = parse_event(await _read_body(request, MAX_BODY_BYTES))
         except IntakeError as exc:
-            errors = [{"path": e.path, "message": e.message} for e in exc.errors]
-            return problem(exc.status, exc.title, exc.detail, errors)
+            return _intake_problem(exc)
         try:
             result = await store.append(parsed.event_id, parsed.canonical)
         except IdempotencyConflict as exc:
@@ -157,4 +170,60 @@ def create_app(
             return problem(503, "Storage unavailable", "the event was not stored; retry later")
         return _accepted(result)
 
-    return Starlette(routes=[Route("/v1/events", post_event, methods=["POST"])], lifespan=lifespan)
+    async def list_events(request: Request) -> JSONResponse:
+        try:
+            await _authorize(request, authenticator, SCOPE_READ)
+        except AuthError as exc:
+            return _auth_problem(exc)
+        try:
+            query = parse_query(request.query_params.multi_items())
+        except IntakeError as exc:
+            return _intake_problem(exc)
+        try:
+            page = await store.search(query)
+        except Exception:
+            log.exception("searching events failed")
+            return _read_unavailable()
+        last = page.events[-1].link.sequence if page.events else None
+        body = {
+            "events": [stored.to_dict() for stored in page.events],
+            "next_cursor": encode_cursor(query, last)
+            if page.has_more and last is not None
+            else None,
+        }
+        return JSONResponse(body, headers=_NO_STORE)
+
+    async def get_event(request: Request) -> JSONResponse:
+        try:
+            await _authorize(request, authenticator, SCOPE_READ)
+        except AuthError as exc:
+            return _auth_problem(exc)
+        raw_id = request.path_params["event_id"]
+        try:
+            event_id = str(uuid.UUID(raw_id))
+        except ValueError:
+            return problem(400, "Invalid event ID", "the event ID must be a UUID")
+        try:
+            stored = await store.get(event_id)
+        except Exception:
+            log.exception("reading event %s failed", event_id)
+            return _read_unavailable()
+        if stored is None:
+            return problem(404, "Not found", f"no event {event_id} is recorded")
+        return JSONResponse(stored.to_dict(), headers=_NO_STORE)
+
+    routes = [
+        Route("/v1/events", post_event, methods=["POST"]),
+        Route("/v1/events", list_events, methods=["GET"]),
+        Route("/v1/events/{event_id}", get_event, methods=["GET"]),
+    ]
+    return Starlette(routes=routes, lifespan=lifespan)
+
+
+def _intake_problem(exc: IntakeError) -> JSONResponse:
+    errors = [{"path": e.path, "message": e.message} for e in exc.errors]
+    return problem(exc.status, exc.title, exc.detail, errors)
+
+
+def _read_unavailable() -> JSONResponse:
+    return problem(503, "Storage unavailable", "the events could not be read; retry later")

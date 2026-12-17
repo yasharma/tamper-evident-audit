@@ -21,6 +21,9 @@ Callers authenticate with OIDC / JWT bearer tokens; sending events needs the
 `audit.write` scope. See [auth.md](auth.md) for the options, the checks and the
 `--insecure-no-auth` switch for local testing.
 
+The same service also serves the log back to readers (`audit.read` scope); see
+[read-api.md](read-api.md).
+
 To embed it in your own ASGI setup, build the app around any store:
 
 ```python

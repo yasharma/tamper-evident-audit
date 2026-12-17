@@ -12,7 +12,7 @@ One small, tested step at a time. Ticked items are done.
 - [x] 8. Client transactional outbox and relay (at-least-once delivery)
 - [x] 9. Masking of secrets and personal data in event details
 - [x] 10. Authentication: generic OIDC / JWT for senders and readers
-- [ ] 11. Read API: search and fetch events with filters and pagination
+- [x] 11. Read API: search and fetch events with filters and pagination
 - [ ] 12. Chain verifier CLI (full and incremental)
 - [ ] 13. Signed checkpoints of the chain head (Ed25519)
 - [ ] 14. External witness for checkpoints (file / HTTP)

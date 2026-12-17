@@ -1,4 +1,4 @@
-"""The audit service: an HTTP intake that appends validated events to the log.
+"""The audit service: an HTTP API that appends validated events to the log and reads them.
 
 Install the ``service`` extra and run it with::
 
@@ -21,23 +21,39 @@ from .auth import (
     StaticJWKS,
 )
 from .intake import MAX_BODY_BYTES, IntakeError, parse_event
-from .store import AppendResult, EventStore, IdempotencyConflict, MemoryEventStore
+from .query import DEFAULT_LIMIT, MAX_LIMIT, EventFilter, EventQuery, Order, parse_query
+from .store import (
+    AppendResult,
+    EventPage,
+    EventStore,
+    IdempotencyConflict,
+    MemoryEventStore,
+    StoredEvent,
+)
 
 __all__ = [
+    "DEFAULT_LIMIT",
     "MAX_BODY_BYTES",
+    "MAX_LIMIT",
     "SCOPE_READ",
     "SCOPE_WRITE",
     "AppendResult",
     "AuthError",
     "Authenticator",
+    "EventFilter",
+    "EventPage",
+    "EventQuery",
     "EventStore",
     "IdempotencyConflict",
     "IntakeError",
     "JWTAuthenticator",
     "MemoryEventStore",
+    "Order",
     "Principal",
     "RemoteJWKS",
     "StaticJWKS",
+    "StoredEvent",
     "create_app",
     "parse_event",
+    "parse_query",
 ]

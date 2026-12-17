@@ -9,6 +9,9 @@ If no row comes back the event was already stored, so the existing row is read a
 canonical text compared with the new one. Under ``READ COMMITTED`` (the default) that
 read sees a concurrent duplicate once it has committed, because the chain trigger
 serialises writers.
+
+Reads use the query columns the trigger fills in (``actor_type``, ``occurred_at``, ...)
+and keyset pagination on ``sequence``; every value is passed as a bound parameter.
 """
 
 from __future__ import annotations
@@ -22,9 +25,11 @@ from starlette.applications import Starlette
 from ..chain import ChainLink
 from .app import create_app
 from .auth import Authenticator
-from .store import AppendResult, IdempotencyConflict
+from .query import EventQuery, Order
+from .store import AppendResult, EventPage, IdempotencyConflict, StoredEvent
 
 if TYPE_CHECKING:
+    from psycopg import sql
     from psycopg_pool import AsyncConnectionPool
 
 __all__ = ["PostgresEventStore", "create_postgres_app"]
@@ -38,6 +43,46 @@ _EXISTING = (
     b"SELECT canonical_event, sequence, prev_hash, event_digest, entry_hash "
     b"FROM audit_events WHERE event_id = %s::uuid"
 )
+_READ_COLUMNS = (
+    "event_id::text, canonical_event, sequence, prev_hash, event_digest, entry_hash, recorded_at"
+)
+_GET = (
+    b"SELECT event_id::text, canonical_event, sequence, prev_hash, event_digest, entry_hash, "
+    b"recorded_at FROM audit_events WHERE event_id = %s::uuid"
+)
+
+
+def _stored(row: tuple[Any, ...]) -> StoredEvent:
+    event_id, canonical, *link, recorded_at = row
+    return StoredEvent(event_id, canonical, ChainLink(*link), recorded_at)
+
+
+def search_sql(query: EventQuery) -> tuple[sql.Composed, list[Any]]:
+    """The ``SELECT`` for one page of ``query`` (one row more than the page, to detect
+    whether another page follows) and its parameters."""
+    from psycopg import sql
+
+    conditions: list[sql.Composable] = []
+    params: list[Any] = []
+    for column, value in query.filter.text_conditions():
+        conditions.append(sql.SQL("{} = %s").format(sql.Identifier(column)))
+        params.append(value)
+    if query.filter.occurred_from is not None:
+        conditions.append(sql.SQL("occurred_at >= %s"))
+        params.append(query.filter.occurred_from)
+    if query.filter.occurred_to is not None:
+        conditions.append(sql.SQL("occurred_at < %s"))
+        params.append(query.filter.occurred_to)
+    ascending = query.order is Order.ASC
+    if query.after is not None:
+        conditions.append(sql.SQL("sequence > %s" if ascending else "sequence < %s"))
+        params.append(query.after)
+    where = sql.SQL(" WHERE ") + sql.SQL(" AND ").join(conditions) if conditions else sql.SQL("")
+    statement = sql.SQL("SELECT {} FROM audit_events{} ORDER BY sequence {} LIMIT %s").format(
+        sql.SQL(_READ_COLUMNS), where, sql.SQL("ASC" if ascending else "DESC")
+    )
+    params.append(query.limit + 1)
+    return statement, params
 
 
 class PostgresEventStore:
@@ -63,6 +108,20 @@ class PostgresEventStore:
         if existing[0] != canonical_event:
             raise IdempotencyConflict(event_id)
         return AppendResult(event_id, ChainLink(*existing[1:]), created=False)
+
+    async def get(self, event_id: str) -> StoredEvent | None:
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute(_GET, (event_id,))
+            row = await cursor.fetchone()
+        return None if row is None else _stored(row)
+
+    async def search(self, query: EventQuery) -> EventPage:
+        statement, params = search_sql(query)
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute(statement, params)
+            rows = await cursor.fetchall()
+        events = [_stored(row) for row in rows[: query.limit]]
+        return EventPage(events, has_more=len(rows) > query.limit)
 
 
 def create_postgres_app(

@@ -129,12 +129,22 @@ safe: resending the same event gets `200` with the original link, while differen
 content under a used `event_id` gets `409`. Invalid events get `422` listing every
 problem, as RFC 9457 problem details. See [docs/service.md](docs/service.md).
 
+Readers search the log with `GET /v1/events` (filters on actor, action, resource,
+outcome, source, tenant and time range; keyset pagination with an opaque cursor) and
+fetch one event with `GET /v1/events/{event_id}`. Each result carries its chain link, so
+a reader can check it. See [docs/read-api.md](docs/read-api.md).
+
+```bash
+curl -sS -H "authorization: Bearer $TOKEN" \
+    'https://audit.example.internal/v1/events?actor_id=u-123&occurred_from=2024-01-01T00:00:00Z&limit=100'
+```
+
 ## Authentication
 
 Callers present OIDC / OAuth 2.0 JWT access tokens from your identity provider as
 bearer tokens. The service finds the provider's signing keys through OIDC discovery,
 accepts only asymmetric signatures, checks issuer, audience and expiry, and requires
-the `audit.write` scope to send events (`audit.read` will guard the read API). Senders
+the `audit.write` scope to send events and `audit.read` to read them. Senders
 get tokens with the client credentials grant:
 
 ```python

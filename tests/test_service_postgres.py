@@ -133,3 +133,78 @@ def test_store_raises_conflict(conninfo: str, db: Any) -> None:
                 await store.append(changed.event_id, changed.canonical)
 
     asyncio.run(run())
+
+
+# ------------------------------------------------------------------------------ reading
+
+
+def post_many(client: TestClient, count: int) -> list[dict[str, Any]]:
+    events = [
+        make_event(
+            occurred_at=f"2024-05-01T08:{n:02d}:00Z",
+            actor={"type": "user", "id": f"u-{n % 3}"},
+            outcome="denied" if n % 4 == 0 else "success",
+        )
+        for n in range(count)
+    ]
+    for event in events:
+        assert client.post(URL, json=event).status_code == 201
+    return events
+
+
+def test_read_api_lists_filters_and_pages(client: TestClient, db: Any) -> None:
+    events = post_many(client, 12)
+    items, params = [], {"limit": "5", "actor_id": "u-1"}
+    while True:
+        body = client.get(URL, params=params).json()
+        items.extend(body["events"])
+        if body["next_cursor"] is None:
+            break
+        params["cursor"] = body["next_cursor"]
+    assert [i["event"]["event_id"] for i in items] == [
+        e["event_id"] for n, e in enumerate(events) if n % 3 == 1
+    ]
+    chain = [
+        (i["event"], ChainLink(i["sequence"], i["prev_hash"], i["event_digest"], i["entry_hash"]))
+        for i in client.get(URL).json()["events"]
+    ]
+    assert chain == stored_chain(db)
+    verify_chain(chain)
+
+
+def test_read_api_time_range_and_descending_order(client: TestClient, db: Any) -> None:
+    post_many(client, 12)
+    response = client.get(
+        URL,
+        params={
+            "occurred_from": "2024-05-01T10:03:00+02:00",
+            "occurred_to": "2024-05-01T08:09:00Z",
+            "outcome": "success",
+            "order": "desc",
+            "limit": "2",
+        },
+    )
+    body = response.json()
+    assert [i["sequence"] for i in body["events"]] == [8, 7]
+    rest = client.get(
+        URL,
+        params={
+            "occurred_from": "2024-05-01T10:03:00+02:00",
+            "occurred_to": "2024-05-01T08:09:00Z",
+            "outcome": "success",
+            "order": "desc",
+            "cursor": body["next_cursor"],
+        },
+    ).json()
+    assert [i["sequence"] for i in rest["events"]] == [6, 4]
+    assert rest["next_cursor"] is None
+
+
+def test_read_api_gets_one_event(client: TestClient, db: Any) -> None:
+    event = post_many(client, 2)[1]
+    item = client.get(f"{URL}/{event['event_id']}").json()
+    assert item["sequence"] == 2
+    assert item["event"]["details"]["note"] == "ünïcödé"
+    assert item["recorded_at"].endswith("Z")
+    assert item == client.get(URL).json()["events"][1]
+    assert client.get(f"{URL}/{uuid.uuid4()}").status_code == 404

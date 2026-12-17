@@ -13,7 +13,7 @@ Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6...
 | scope | allows |
 |---|---|
 | `audit.write` | sending events: `POST /v1/events` |
-| `audit.read` | reading the log (the read API, roadmap step 11) |
+| `audit.read` | reading the log: `GET /v1/events`, `GET /v1/events/{event_id}` ([read-api.md](read-api.md)) |
 
 Scopes are read from the token's `scope` claim (space-separated string, as in
 [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068)) or, if that is absent, from `scp`
