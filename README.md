@@ -114,6 +114,22 @@ RETURNING sequence, prev_hash, event_digest, entry_hash;
 See [docs/storage.md](docs/storage.md) for the table, the trigger rules and the
 recommended database roles.
 
+## Verifying the chain
+
+The verifier recomputes every event digest and chain link, checks the stored text is
+canonical and that the indexed query columns match each event. With a state file it
+runs incrementally, checking only new entries after confirming the last verified one is
+unchanged. Exit status is 0 when the log verifies, 1 when it does not.
+
+```bash
+python -m tamper_evident_audit.verify --database-url postgresql://reader@host/db \
+    --state /secure/verify-state.json
+# OK (incremental): verified 42 entries (sequences 121-162); head 162 9a7e…
+```
+
+It can also check a JSON Lines export of the read API (`--file`). See
+[docs/verify.md](docs/verify.md).
+
 ## Audit service
 
 The service accepts events at `POST /v1/events` and appends them to the PostgreSQL log.
@@ -232,6 +248,7 @@ src/tamper_evident_audit/   core library: event schema, canonical JSON, hash cha
   outbox/                   sender-side transactional outbox and relay
   service/                  HTTP intake service (POST /v1/events), event stores and
                             JWT bearer authentication (auth.py)
+  verify/                   chain verifier CLI (full and incremental)
 tests/                      unit tests
 test-vectors/               published hash chain test vectors
 docs/                       design notes

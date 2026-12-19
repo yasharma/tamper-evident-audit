@@ -7,6 +7,7 @@ storage, delivery guarantees, checkpoints and the threat model.
 - [Canonical JSON (RFC 8785)](canonical-json.md)
 - [Hash chain](hash-chain.md)
 - [PostgreSQL storage](storage.md)
+- [Chain verifier](verify.md)
 - [Audit service: event intake](service.md)
 - [Read API: search and fetch events](read-api.md)
 - [Client library: `emit()`](client.md)

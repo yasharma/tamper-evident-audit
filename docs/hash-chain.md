@@ -58,6 +58,9 @@ without old and new hashes ever colliding.
 It raises `ChainError` (with `.sequence` of the first bad link) at the first mismatch.
 Pass `start=` a trusted earlier link to verify only the segment after it.
 
+To verify the stored log (database or export) from the command line, in full or
+incrementally, use the [chain verifier](verify.md).
+
 What the chain alone does **not** stop: someone with write access rewriting the *entire*
 tail and recomputing every link. Signed checkpoints and an external witness (later
 roadmap steps) close that gap by fixing the head hash outside the database.
