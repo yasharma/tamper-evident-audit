@@ -130,6 +130,25 @@ python -m tamper_evident_audit.verify --database-url postgresql://reader@host/db
 It can also check a JSON Lines export of the read API (`--file`). See
 [docs/verify.md](docs/verify.md).
 
+## Signed checkpoints
+
+A checkpoint is an Ed25519 signature over the log's head (`log_id`, `sequence`,
+`entry_hash`, `issued_at`). Since each entry hash commits to all history before it, a
+checkpoint kept outside the database lets anyone later prove that history was not
+rewritten, even by someone who can recompute the whole chain.
+
+```bash
+pip install 'tamper-evident-audit[checkpoint,postgres]'
+python -m tamper_evident_audit.checkpoint keygen --private-key signing.pem --public-key signing.pub.pem
+python -m tamper_evident_audit.checkpoint create --key signing.pem --log-id audit-prod \
+    --database-url postgresql://reader@host/db --output checkpoint.json
+python -m tamper_evident_audit.checkpoint verify checkpoint.json --public-key signing.pub.pem \
+    --database-url postgresql://reader@host/db
+# OK: checkpoint of audit-prod at sequence 162 (issued …), signature valid; the log matches it
+```
+
+See [docs/checkpoints.md](docs/checkpoints.md).
+
 ## Audit service
 
 The service accepts events at `POST /v1/events` and appends them to the PostgreSQL log.
@@ -249,8 +268,9 @@ src/tamper_evident_audit/   core library: event schema, canonical JSON, hash cha
   service/                  HTTP intake service (POST /v1/events), event stores and
                             JWT bearer authentication (auth.py)
   verify/                   chain verifier CLI (full and incremental)
+  checkpoint/               Ed25519-signed checkpoints of the chain head (and CLI)
 tests/                      unit tests
-test-vectors/               published hash chain test vectors
+test-vectors/               published hash chain and checkpoint test vectors
 docs/                       design notes
 ```
 

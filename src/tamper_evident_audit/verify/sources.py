@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import IO, TYPE_CHECKING, Any
 
 from ..chain import ChainLink
-from . import StoredEntry
+from . import EntrySource, StoredEntry
 
 if TYPE_CHECKING:
     from psycopg import Connection
 
-__all__ = ["JsonLinesSource", "PostgresSource", "SourceError"]
+__all__ = ["JsonLinesSource", "PostgresSource", "SourceError", "open_source"]
 
 _SELECT = (
     b"SELECT sequence, prev_hash, event_digest, entry_hash, canonical_event, event_id::text, "
@@ -37,7 +39,7 @@ _RANGE = _SELECT + b"WHERE sequence > %s AND sequence <= %s ORDER BY sequence LI
 
 
 class SourceError(ValueError):
-    """Raised when an export file cannot be read as log entries."""
+    """Raised when the log cannot be read: a bad export file or a database error."""
 
 
 def _from_row(row: tuple[Any, ...]) -> StoredEntry:
@@ -130,3 +132,35 @@ class JsonLinesSource:
                 len(self._entries),
             )
         yield from self._entries[start:]
+
+
+@contextmanager
+def open_source(
+    database_url: str | None, file: str | None, *, batch_size: int = 1000
+) -> Iterator[EntrySource]:
+    """Open the log to read: a JSON Lines ``file`` (``"-"`` for stdin) or a database.
+
+    The database session is read-only. A missing ``psycopg`` and database errors raised
+    while the source is in use are reported as :class:`SourceError`; an unreadable file
+    raises :class:`OSError`.
+    """
+    if file is not None:
+        if file == "-":
+            yield JsonLinesSource(sys.stdin)
+            return
+        with open(file, encoding="utf-8") as stream:
+            source = JsonLinesSource(stream)
+        yield source
+        return
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise SourceError(
+            "psycopg is not installed; install 'tamper-evident-audit[postgres]'"
+        ) from exc
+    try:
+        with psycopg.connect(database_url or "", autocommit=True) as conn:
+            conn.execute(b"SET default_transaction_read_only = on")
+            yield PostgresSource(conn, batch_size=batch_size)
+    except psycopg.Error as exc:
+        raise SourceError(f"database error: {exc}") from exc

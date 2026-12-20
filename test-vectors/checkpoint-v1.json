@@ -1,0 +1,21 @@
+{
+  "description": "Signed checkpoint test vector, version 1. See docs/checkpoints.md. The key is test 1 from RFC 8032 section 7.1; never use it for real checkpoints.",
+  "signature_algorithm": "Ed25519 (RFC 8032)",
+  "checkpoint_tag": "tamper-evident-audit:checkpoint:v1\n",
+  "private_key": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "public_key": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "key_id": "21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+  "head_from": "test-vectors/hash-chain-v1.json (last entry)",
+  "message": "tamper-evident-audit:checkpoint:v1\n{\"entry_hash\":\"9cfcd50e5ac97f6e4d820587bb6d05edcf97ae7d4f1641055103f1a8baf35346\",\"format\":\"tamper-evident-audit/checkpoint/v1\",\"issued_at\":\"2024-02-01T00:00:00Z\",\"log_id\":\"example-audit-log\",\"sequence\":3}",
+  "signed_checkpoint": {
+    "checkpoint": {
+      "format": "tamper-evident-audit/checkpoint/v1",
+      "log_id": "example-audit-log",
+      "sequence": 3,
+      "entry_hash": "9cfcd50e5ac97f6e4d820587bb6d05edcf97ae7d4f1641055103f1a8baf35346",
+      "issued_at": "2024-02-01T00:00:00Z"
+    },
+    "key_id": "21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+    "signature": "CK/j/tcqSRl/3CKzKqdyxkt/u4zExGpYvqKeoyzbeDIPn5kDHN1QDybXFyKHPoY8YCibi8VtJWB+vWgU0tmhDw=="
+  }
+}

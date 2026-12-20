@@ -82,7 +82,8 @@ entries. A failed run never updates the state file; an empty log does not create
 
 The state file is what an incremental run trusts, so keep it somewhere the database's
 owners cannot write: a separate host, a different account, or write-once storage.
-Signed checkpoints and an external witness (later roadmap steps) give a sturdier anchor.
+[Signed checkpoints](checkpoints.md) give a sturdier anchor, and an external witness (a
+later roadmap step) sturdier still.
 
 ## Verifying an export
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import IO
 
 from . import EntrySource, VerifyReport, verify_source
-from .sources import JsonLinesSource, PostgresSource, SourceError
+from .sources import SourceError, open_source
 from .state import StateError, load_state, save_state
 
 __all__ = ["main"]
@@ -101,31 +101,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Command-line entry point. Returns a process exit code."""
     args = _parse_args(argv)
     try:
-        if args.file is not None:
-            if args.file == "-":
-                return _run(JsonLinesSource(sys.stdin), args)
-            with open(args.file, encoding="utf-8") as stream:
-                return _run(JsonLinesSource(stream), args)
-        return _run_postgres(args)
+        with open_source(args.database_url, args.file, batch_size=args.batch_size) as source:
+            return _run(source, args)
     except (OSError, SourceError, StateError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-
-
-def _run_postgres(args: argparse.Namespace) -> int:
-    try:
-        import psycopg
-    except ImportError:
-        print(
-            "psycopg is not installed; install 'tamper-evident-audit[postgres]'",
-            file=sys.stderr,
-        )
-        return 2
-    try:
-        with psycopg.connect(args.database_url, autocommit=True) as conn:
-            conn.execute(b"SET default_transaction_read_only = on")
-            return _run(PostgresSource(conn, batch_size=args.batch_size), args)
-    except psycopg.Error as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

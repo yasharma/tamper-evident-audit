@@ -8,6 +8,7 @@ storage, delivery guarantees, checkpoints and the threat model.
 - [Hash chain](hash-chain.md)
 - [PostgreSQL storage](storage.md)
 - [Chain verifier](verify.md)
+- [Signed checkpoints (Ed25519)](checkpoints.md)
 - [Audit service: event intake](service.md)
 - [Read API: search and fetch events](read-api.md)
 - [Client library: `emit()`](client.md)

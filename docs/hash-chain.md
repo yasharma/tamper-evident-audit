@@ -62,8 +62,9 @@ To verify the stored log (database or export) from the command line, in full or
 incrementally, use the [chain verifier](verify.md).
 
 What the chain alone does **not** stop: someone with write access rewriting the *entire*
-tail and recomputing every link. Signed checkpoints and an external witness (later
-roadmap steps) close that gap by fixing the head hash outside the database.
+tail and recomputing every link. [Signed checkpoints](checkpoints.md) and an external
+witness (a later roadmap step) close that gap by fixing the head hash outside the
+database.
 
 ## Test vectors
 
