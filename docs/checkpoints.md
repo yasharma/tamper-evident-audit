@@ -141,4 +141,4 @@ key for real checkpoints.
 
 A checkpoint is only as useful as where it is kept. If the same people who can rewrite
 the database can also replace the checkpoint files, they can delete inconvenient ones.
-Publishing checkpoints to an external witness (next roadmap step) addresses that.
+Publish checkpoints to an [external witness](witness.md) to prevent that.

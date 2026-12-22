@@ -15,7 +15,7 @@ One small, tested step at a time. Ticked items are done.
 - [x] 11. Read API: search and fetch events with filters and pagination
 - [x] 12. Chain verifier CLI (full and incremental)
 - [x] 13. Signed checkpoints of the chain head (Ed25519)
-- [ ] 14. External witness for checkpoints (file / HTTP)
+- [x] 14. External witness for checkpoints (file / HTTP)
 - [ ] 15. SIEM forwarder (syslog / HTTP) with an egress allowlist
 - [ ] 16. Retention and archiving of old partitions
 - [ ] 17. Metrics (Prometheus) and health endpoints

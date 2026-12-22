@@ -149,6 +149,21 @@ python -m tamper_evident_audit.checkpoint verify checkpoint.json --public-key si
 
 See [docs/checkpoints.md](docs/checkpoints.md).
 
+To keep checkpoints out of reach of the database's owners, publish them to an
+**external witness**: an append-only file on separate storage, or a witness server
+(`serve-witness`). A witness refuses rollbacks and forks, and `check-witness` checks
+every checkpoint it holds against the log:
+
+```bash
+python -m tamper_evident_audit.checkpoint publish checkpoint.json \
+    --witness https://witness.example.org/v1/checkpoints --public-key signing.pub.pem
+python -m tamper_evident_audit.checkpoint check-witness https://witness.example.org/v1/checkpoints \
+    --public-key signing.pub.pem --log-id audit-prod --database-url postgresql://reader@host/db
+# OK: all 37 witnessed checkpoints of audit-prod match the log
+```
+
+See [docs/witness.md](docs/witness.md).
+
 ## Audit service
 
 The service accepts events at `POST /v1/events` and appends them to the PostgreSQL log.
@@ -268,7 +283,8 @@ src/tamper_evident_audit/   core library: event schema, canonical JSON, hash cha
   service/                  HTTP intake service (POST /v1/events), event stores and
                             JWT bearer authentication (auth.py)
   verify/                   chain verifier CLI (full and incremental)
-  checkpoint/               Ed25519-signed checkpoints of the chain head (and CLI)
+  checkpoint/               Ed25519-signed checkpoints of the chain head, file / HTTP
+                            witnesses and the witness server (and CLI)
 tests/                      unit tests
 test-vectors/               published hash chain and checkpoint test vectors
 docs/                       design notes
