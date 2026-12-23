@@ -30,8 +30,10 @@ class StateError(ValueError):
     """Raised when a state file cannot be read or is not valid."""
 
 
-def load_state(path: Path) -> ChainLink | None:
+def load_state(path: Path, *, fmt: str = STATE_FORMAT) -> ChainLink | None:
     """Return the trusted link stored at ``path``, or ``None`` if the file does not exist.
+
+    ``fmt`` is the expected ``format`` field (other tools reuse this file layout).
 
     Raises :class:`StateError` if the file is unreadable, malformed, or its link's
     ``entry_hash`` does not match the rest of the link.
@@ -44,8 +46,8 @@ def load_state(path: Path) -> ChainLink | None:
         raise StateError(f"cannot read state file {path}: {exc}") from exc
     try:
         doc = json.loads(text)
-        if doc.get("format") != STATE_FORMAT:
-            raise ValueError(f"format must be {STATE_FORMAT!r}")
+        if doc.get("format") != fmt:
+            raise ValueError(f"format must be {fmt!r}")
         head = doc["head"]
         link = ChainLink.create(head["sequence"], head["prev_hash"], head["event_digest"])
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -55,12 +57,17 @@ def load_state(path: Path) -> ChainLink | None:
     return link
 
 
-def save_state(path: Path, head: ChainLink) -> None:
-    """Atomically write ``head`` as the trusted link to ``path``."""
+def save_state(
+    path: Path, head: ChainLink, *, fmt: str = STATE_FORMAT, stamp: str = "verified_at"
+) -> None:
+    """Atomically write ``head`` as the trusted link to ``path``.
+
+    ``fmt`` is written as the ``format`` field and ``stamp`` names the time field.
+    """
     doc = {
-        "format": STATE_FORMAT,
+        "format": fmt,
         "head": head.to_dict(),
-        "verified_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        stamp: datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     directory = path.parent if str(path.parent) else Path(".")
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=directory)

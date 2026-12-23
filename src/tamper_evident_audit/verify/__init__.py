@@ -34,6 +34,7 @@ __all__ = [
     "StoredEntry",
     "VerifyReport",
     "check_entry",
+    "check_trusted",
     "verify_source",
 ]
 
@@ -146,7 +147,12 @@ def check_entry(entry: StoredEntry) -> AuditEvent:
     return event
 
 
-def _check_trusted(source: EntrySource, trusted: ChainLink, head_seq: int) -> None:
+def check_trusted(source: EntrySource, trusted: ChainLink, head_seq: int) -> None:
+    """Check that ``trusted`` is still in ``source`` unchanged (log head ``head_seq``).
+
+    Raises :class:`ChainError` if the log was truncated before it, or if the entry at
+    its sequence is missing, has a different link, or its event no longer matches.
+    """
     seq = trusted.sequence
     if head_seq < seq:
         raise ChainError(
@@ -196,7 +202,7 @@ def verify_source(
     try:
         head_seq = source.head_sequence()
         if start is not None:
-            _check_trusted(source, start, head_seq)
+            check_trusted(source, start, head_seq)
         verify_chain(checked_entries(), start=start)
         end = last.sequence if last else 0
         if end != head_seq:

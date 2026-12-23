@@ -164,6 +164,22 @@ python -m tamper_evident_audit.checkpoint check-witness https://witness.example.
 
 See [docs/witness.md](docs/witness.md).
 
+## Forwarding to a SIEM
+
+The forwarder copies new entries to syslog (UDP, TCP or TLS, RFC 5424) or an HTTP(S)
+collector (JSON Lines or a JSON array). It checks every entry like the verifier before
+sending it, never forwards a tampered one, keeps a cursor so restarts resume where they
+stopped (at-least-once delivery), and connects only to destinations on an explicit
+egress allowlist:
+
+```bash
+python -m tamper_evident_audit.forward --database-url postgresql://reader@host/db \
+    --to tls://siem.example.org:6514 --allow siem.example.org:6514 \
+    --state /var/lib/audit-forward/state.json --follow
+```
+
+See [docs/forward.md](docs/forward.md).
+
 ## Audit service
 
 The service accepts events at `POST /v1/events` and appends them to the PostgreSQL log.
@@ -285,6 +301,7 @@ src/tamper_evident_audit/   core library: event schema, canonical JSON, hash cha
   verify/                   chain verifier CLI (full and incremental)
   checkpoint/               Ed25519-signed checkpoints of the chain head, file / HTTP
                             witnesses and the witness server (and CLI)
+  forward/                  SIEM forwarder (syslog / HTTP) with an egress allowlist
 tests/                      unit tests
 test-vectors/               published hash chain and checkpoint test vectors
 docs/                       design notes
