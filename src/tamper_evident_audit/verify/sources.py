@@ -64,6 +64,11 @@ class PostgresSource:
         self._conn = conn
         self._batch_size = batch_size
 
+    @property
+    def connection(self) -> Connection[Any]:
+        """The underlying psycopg connection (for tools that need extra queries)."""
+        return self._conn
+
     def head_sequence(self) -> int:
         """Highest stored sequence number (0 for an empty log)."""
         row = self._conn.execute(_HEAD).fetchone()

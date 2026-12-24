@@ -180,6 +180,23 @@ python -m tamper_evident_audit.forward --database-url postgresql://reader@host/d
 
 See [docs/forward.md](docs/forward.md).
 
+## Archiving
+
+`archive export` copies old entries into self-verifying segment files (JSON Lines plus
+a manifest with the segment's digest and its anchor and head links), checking every
+entry first and only ever continuing the history the archive already holds.
+`archive verify` checks a whole archive without the database:
+
+```bash
+python -m tamper_evident_audit.archive export --database-url postgresql://reader@host/db \
+    --out /archive/audit-prod --recorded-before 2025-01-01T00:00:00Z
+python -m tamper_evident_audit.archive verify /archive/audit-prod
+# OK: 5 segments, 500000 entries (sequences 1-500000); head 500000 7c2e…
+```
+
+Removing archived entries from the database (partitioning and retention) is next. See
+[docs/archive.md](docs/archive.md).
+
 ## Audit service
 
 The service accepts events at `POST /v1/events` and appends them to the PostgreSQL log.
@@ -302,6 +319,7 @@ src/tamper_evident_audit/   core library: event schema, canonical JSON, hash cha
   checkpoint/               Ed25519-signed checkpoints of the chain head, file / HTTP
                             witnesses and the witness server (and CLI)
   forward/                  SIEM forwarder (syslog / HTTP) with an egress allowlist
+  archive/                  export and verification of archive segment files
 tests/                      unit tests
 test-vectors/               published hash chain and checkpoint test vectors
 docs/                       design notes

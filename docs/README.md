@@ -10,6 +10,7 @@ storage, delivery guarantees, checkpoints and the threat model.
 - [Chain verifier](verify.md)
 - [Signed checkpoints (Ed25519)](checkpoints.md)
 - [Checkpoint witnesses (file / HTTP)](witness.md)
+- [Archiving old entries into segment files](archive.md)
 - [SIEM forwarder (syslog / HTTP) and egress allowlist](forward.md)
 - [Audit service: event intake](service.md)
 - [Read API: search and fetch events](read-api.md)
