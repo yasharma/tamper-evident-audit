@@ -194,8 +194,10 @@ python -m tamper_evident_audit.archive verify /archive/audit-prod
 # OK: 5 segments, 500000 entries (sequences 1-500000); head 500000 7c2e…
 ```
 
-Removing archived entries from the database (partitioning and retention) is next. See
-[docs/archive.md](docs/archive.md).
+The chain verifier accepts `--archive DIR`: it verifies the archive, then verifies the
+log from the archive's head, so the log stays checkable once its prefix lives only in
+the archive. Removing archived entries from the database (partitioning and retention) is
+next. See [docs/archive.md](docs/archive.md).
 
 ## Audit service
 

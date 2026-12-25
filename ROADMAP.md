@@ -19,10 +19,11 @@ One small, tested step at a time. Ticked items are done.
 - [x] 15. SIEM forwarder (syslog / HTTP) with an egress allowlist
 - [ ] 16. Retention and archiving of old partitions
   - Done: `archive export` / `archive verify` write and check self-verifying segment
-    files (see docs/archive.md).
+    files (see docs/archive.md); `verify --archive DIR` verifies a log whose prefix is
+    archived (see docs/verify.md).
   - Remains: partition `audit_events` by sequence range, and a retention command that
     detaches/drops only partitions fully covered by a verified archive (keeping the
-    append-only guarantees); verifier support for a log whose prefix is archived.
+    append-only guarantees).
 - [ ] 17. Metrics (Prometheus) and health endpoints
 - [ ] 18. Docker Compose demo stack
 - [ ] 19. Load test and benchmark numbers

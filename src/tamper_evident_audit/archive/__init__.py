@@ -54,6 +54,7 @@ __all__ = [
     "ArchiveReport",
     "Manifest",
     "archive_head",
+    "archive_link_at",
     "export_segment",
     "list_manifests",
     "read_manifest",
@@ -302,6 +303,32 @@ def archive_head(directory: Path) -> ChainLink | None:
     """
     manifests = list_manifests(directory)
     return read_manifest(manifests[-1]).head if manifests else None
+
+
+def archive_link_at(directory: Path, sequence: int) -> ChainLink | None:
+    """The link stored in the archive for ``sequence``, or ``None`` if no segment has it.
+
+    Reads only the segment covering ``sequence`` and does not verify it; run
+    :func:`verify_archive` first if the answer is to be trusted. Raises
+    :class:`ArchiveError` if that segment's files are malformed.
+    """
+    for path in list_manifests(directory):
+        manifest = read_manifest(path)
+        if not manifest.first_sequence <= sequence <= manifest.last_sequence:
+            continue
+        data_path = directory / f"{manifest.stem}.jsonl"
+        try:
+            with data_path.open(encoding="utf-8") as handle:
+                line = next(islice(handle, sequence - manifest.first_sequence, None), None)
+            if line is None:
+                raise ValueError(f"has no line for sequence {sequence}")
+            link = _entry_from_line(line).link
+        except (OSError, ValueError) as exc:
+            raise ArchiveError(f"segment {data_path.name}: {exc}") from exc
+        if link.sequence != sequence:
+            raise ArchiveError(f"segment {data_path.name}: line for {sequence} is out of order")
+        return link
+    return None
 
 
 # --- writing --------------------------------------------------------------------------

@@ -4,10 +4,11 @@
 **archive directory** of self-verifying segment files. An archive can be checked on its
 own, years later, without the database.
 
-> **Status:** this is the first part of roadmap step 16. Export and verification of
-> archives work today. Partitioning `audit_events` and dropping archived partitions
-> from the database come next; until then, archiving copies entries but does not
-> remove them.
+> **Status:** roadmap step 16 is in progress. Export and verification of archives work
+> today, and the [chain verifier](verify.md#logs-with-an-archived-prefix) can verify a
+> log whose prefix is in an archive. Partitioning `audit_events` and dropping archived
+> partitions from the database come next; until then, archiving copies entries but
+> does not remove them.
 
 ```bash
 pip install 'tamper-evident-audit[postgres]'

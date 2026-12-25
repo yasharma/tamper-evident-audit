@@ -14,6 +14,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import IO
 
+from ..archive import ArchiveError, archive_link_at, verify_archive
+from ..chain import ChainLink
 from . import EntrySource, VerifyReport, verify_source
 from .sources import SourceError, open_source
 from .state import StateError, load_state, save_state
@@ -49,6 +51,13 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="verify from genesis even if the state file has a link (still checks it)",
     )
     parser.add_argument(
+        "--archive",
+        metavar="DIR",
+        type=Path,
+        help="archive directory holding the log's prefix: verify it, then verify the log "
+        "from the archive's head (archived entries may be absent from the log)",
+    )
+    parser.add_argument(
         "--batch-size", type=int, default=1000, help="rows per database query (default 1000)"
     )
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
@@ -59,6 +68,8 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
             parser.error("no log given: pass --database-url or --file, or set DATABASE_URL")
     if args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
+    if args.archive is not None and not args.archive.is_dir():
+        parser.error(f"--archive {args.archive} is not a directory")
     return args
 
 
@@ -67,6 +78,8 @@ def _print_report(report: VerifyReport, as_json: bool, out: IO[str]) -> None:
         print(json.dumps(report.to_dict(), sort_keys=True), file=out)
         return
     mode = "incremental" if report.incremental else "full"
+    if report.archived_sequence is not None:
+        mode += f", archived up to {report.archived_sequence}"
     span = (
         f"sequences {report.first_sequence}-{report.head.sequence}"
         if report.first_sequence is not None and report.head is not None
@@ -86,9 +99,45 @@ def _print_report(report: VerifyReport, as_json: bool, out: IO[str]) -> None:
         )
 
 
+def _print_archive_failure(message: str, as_json: bool, out: IO[str]) -> None:
+    if as_json:
+        doc = {"ok": False, "stage": "archive", "error": {"sequence": None, "message": message}}
+        print(json.dumps(doc, sort_keys=True), file=out)
+    else:
+        print(f"FAILED (archive): {message}", file=out)
+
+
+def _check_archive(
+    directory: Path, trusted: ChainLink | None
+) -> tuple[ChainLink | None, ChainLink | None, str | None]:
+    """Verify the archive; return ``(archive head, trusted link to use, error)``.
+
+    A trusted link inside the archive is checked against it and then superseded by
+    the archive's head, from which the log is verified.
+    """
+    report = verify_archive(directory)
+    if not report.ok:
+        return None, trusted, report.error
+    head = report.head
+    if head is None or trusted is None or trusted.sequence > head.sequence:
+        return head, trusted, None
+    if archive_link_at(directory, trusted.sequence) != trusted:
+        problem = (
+            f"link {trusted.sequence}: archived link differs from the previously verified link"
+        )
+        return head, trusted, problem
+    return head, None, None
+
+
 def _run(source: EntrySource, args: argparse.Namespace) -> int:
     trusted = load_state(args.state) if args.state else None
-    report = verify_source(source, trusted=trusted, full=args.full)
+    archived: ChainLink | None = None
+    if args.archive is not None:
+        archived, trusted, problem = _check_archive(args.archive, trusted)
+        if problem is not None:
+            _print_archive_failure(problem, args.json, sys.stdout)
+            return 1
+    report = verify_source(source, trusted=trusted, full=args.full, archived=archived)
     _print_report(report, args.json, sys.stdout)
     if not report.ok:
         return 1
@@ -103,7 +152,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with open_source(args.database_url, args.file, batch_size=args.batch_size) as source:
             return _run(source, args)
-    except (OSError, SourceError, StateError) as exc:
+    except (OSError, ArchiveError, SourceError, StateError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

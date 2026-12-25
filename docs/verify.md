@@ -32,7 +32,8 @@ Options:
 | `--database-url URL` | database to read (default `$DATABASE_URL`); needs only `SELECT` on `audit_events` |
 | `--file PATH` | verify a JSON Lines export instead (`-` for stdin) |
 | `--state PATH` | state file for incremental runs (created on first success) |
-| `--full` | verify from genesis even when the state file holds a link |
+| `--full` | verify from genesis (or the archive's head) even when the state file holds a link |
+| `--archive DIR` | [archive](archive.md) holding the log's prefix: verify it, then the log from its head |
 | `--batch-size N` | rows per database query (default 1000) |
 | `--json` | print the report as one JSON object |
 
@@ -85,6 +86,35 @@ owners cannot write: a separate host, a different account, or write-once storage
 [Signed checkpoints](checkpoints.md) give a sturdier anchor, and an external witness (a
 later roadmap step) sturdier still.
 
+## Logs with an archived prefix
+
+Once old entries have been [archived](archive.md), pass the archive directory:
+
+```bash
+python -m tamper_evident_audit.verify --database-url ... --archive /archive/audit-prod \
+    --state /secure/verify-state.json
+# OK (full, archived up to 500000): verified 1200 entries (sequences 500001-501200); head …
+```
+
+The verifier first checks the whole archive exactly like `archive verify` (a failure
+prints `FAILED (archive): …` and exits with status 1), then verifies the log starting
+from the archive's head instead of genesis:
+
+- entries up to the archive's head may be missing from the log (removed by retention);
+  any that are still there are not re-read, except the one at the head, which must be
+  exactly the archive's head link;
+- the first entry after the archive must link to the archive's head, so the log and the
+  archive join into one chain, and a gap between them is reported;
+- a log that ends before the archive's head is reported.
+
+With `--state`, a saved link after the archive's head is used for an incremental run as
+usual. A saved link *inside* the archive (from before entries were archived) is compared
+with the link the archive holds for that sequence, and the run then verifies the log
+from the archive's head. `--full` verifies from the archive's head; to re-check entries
+the archive holds, use `archive verify`. An empty archive directory changes nothing.
+
+With `--file`, the export may start at the entry after the archive's head.
+
 ## Verifying an export
 
 `--file` reads one read API result object per line ([read-api.md](read-api.md)): the
@@ -119,3 +149,16 @@ else:
 
 Any object with `head_sequence()`, `entry_at(sequence)` and `entries(after, upto)` can
 serve as a source (see `EntrySource`).
+
+For a log with an archived prefix, verify the archive first and pass its head:
+
+```python
+from tamper_evident_audit.archive import verify_archive
+
+archive = verify_archive(Path("/archive/audit-prod"))
+assert archive.ok, archive.error
+report = verify_source(source, archived=archive.head)  # report.archived_sequence
+```
+
+A `trusted` link must then come after `archived` (`ValueError` otherwise); check an
+older one with `archive_link_at(directory, sequence)` instead.

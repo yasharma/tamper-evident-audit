@@ -106,8 +106,9 @@ class JsonLinesSource:
     """Entries from a JSON Lines file, one read API result object per line.
 
     Such a file can be built from read API pages, e.g. ``jq -c '.events[]'``, and must
-    hold the log from sequence 1 (or from the trusted entry of an incremental run).
-    Entries are yielded in file order, so reordering in the file is detected.
+    hold the log from sequence 1 (or from the trusted entry of an incremental run, or
+    from just after an archive's head). Entries are yielded in file order, so
+    reordering in the file is detected.
     """
 
     def __init__(self, stream: IO[str]) -> None:
@@ -129,13 +130,22 @@ class JsonLinesSource:
         return next((e for e in self._entries if e.link.sequence == sequence), None)
 
     def entries(self, after: int, upto: int) -> Iterator[StoredEntry]:
-        """Entries after the first one numbered ``after`` (all, if ``after`` is 0)."""
-        start = 0
+        """Entries after the first one numbered ``after`` (all, if ``after`` is 0).
+
+        If no entry is numbered ``after`` (an export that starts after an archived
+        prefix), entries from the first one numbered higher than ``after``.
+        """
+        start: int | None = 0
         if after:
             start = next(
                 (i + 1 for i, e in enumerate(self._entries) if e.link.sequence == after),
-                len(self._entries),
+                None,
             )
+            if start is None:
+                start = next(
+                    (i for i, e in enumerate(self._entries) if e.link.sequence > after),
+                    len(self._entries),
+                )
         yield from self._entries[start:]
 
 

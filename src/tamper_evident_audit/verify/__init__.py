@@ -14,6 +14,10 @@ Incremental runs start from a *trusted link* saved by an earlier successful run 
 are verified. A full run verifies from genesis but still checks the trusted link, so a
 rewrite of already-verified history is reported either way.
 
+When old entries have been moved to an archive (:mod:`tamper_evident_audit.archive`),
+pass the verified archive's head as ``archived``: the log is then verified from that
+link instead of genesis, and entries up to it may be absent from the log.
+
 Command line: ``python -m tamper_evident_audit.verify --help``.
 """
 
@@ -33,6 +37,7 @@ __all__ = [
     "EntrySource",
     "StoredEntry",
     "VerifyReport",
+    "check_archived",
     "check_entry",
     "check_trusted",
     "verify_source",
@@ -76,6 +81,7 @@ class VerifyReport:
     ``checked`` counts the entries verified (the trusted starting entry of an
     incremental run is re-checked but not counted). ``head`` is the last verified link;
     ``error`` is the first problem found, or ``None`` if the log verified.
+    ``archived_sequence`` is the last sequence held by an archive, if one was given.
     """
 
     incremental: bool
@@ -83,6 +89,7 @@ class VerifyReport:
     first_sequence: int | None
     head: ChainLink | None
     error: ChainError | None = field(default=None)
+    archived_sequence: int | None = None
 
     @property
     def ok(self) -> bool:
@@ -97,6 +104,7 @@ class VerifyReport:
             "checked": self.checked,
             "first_sequence": self.first_sequence,
             "head": self.head.to_dict() if self.head else None,
+            "archived_sequence": self.archived_sequence,
             "error": (
                 {"sequence": self.error.sequence, "message": self.error.message}
                 if self.error
@@ -167,11 +175,33 @@ def check_trusted(source: EntrySource, trusted: ChainLink, head_seq: int) -> Non
         raise ChainError(seq, "event_digest does not match the event")
 
 
+def check_archived(source: EntrySource, archived: ChainLink, head_seq: int) -> None:
+    """Check the log can continue an archive whose head is ``archived``.
+
+    ``head_seq`` is the log's head. Archived entries may have been removed from the
+    log, so the entry at ``archived.sequence`` may be absent; if it is still there it
+    must be unchanged. That the next entry links to ``archived`` is checked by
+    :func:`verify_source`. Raises :class:`ChainError` if the log ends before the
+    archive does or the archive's head differs from the log.
+    """
+    seq = archived.sequence
+    if head_seq < seq:
+        raise ChainError(seq, f"log ends at sequence {head_seq}, before the archive's head")
+    entry = source.entry_at(seq)
+    if entry is None:
+        return
+    if entry.link != archived:
+        raise ChainError(seq, "link differs from the archive's head")
+    if event_digest(check_entry(entry)) != archived.event_digest:
+        raise ChainError(seq, "event_digest does not match the event")
+
+
 def verify_source(
     source: EntrySource,
     *,
     trusted: ChainLink | None = None,
     full: bool = False,
+    archived: ChainLink | None = None,
 ) -> VerifyReport:
     """Verify the log in ``source`` and return a report (never raises :class:`ChainError`).
 
@@ -179,9 +209,18 @@ def verify_source(
     entries after it are verified, once the trusted entry is confirmed unchanged. With
     ``full=True`` every entry is verified from genesis and the trusted entry, if given,
     must match too. Errors reading the source propagate unchanged.
+
+    ``archived`` is the head of an already verified archive holding the log's prefix
+    (see :func:`tamper_evident_audit.archive.verify_archive`). A full run then starts
+    from it instead of genesis, and entries up to it may be missing from ``source``.
+    A ``trusted`` link must then lie after ``archived``; one inside the archive must be
+    checked against the archive instead, and :class:`ValueError` is raised.
     """
+    if archived is not None and trusted is not None and trusted.sequence <= archived.sequence:
+        raise ValueError("trusted link is inside the archive; check it against the archive")
     incremental = trusted is not None and not full
-    start = trusted if incremental else None
+    start = trusted if incremental else archived
+    archived_seq = archived.sequence if archived is not None else None
     checked = 0
     first: int | None = None
     last = start
@@ -201,8 +240,10 @@ def verify_source(
 
     try:
         head_seq = source.head_sequence()
-        if start is not None:
-            check_trusted(source, start, head_seq)
+        if archived is not None:
+            check_archived(source, archived, head_seq)
+        if incremental and trusted is not None:
+            check_trusted(source, trusted, head_seq)
         verify_chain(checked_entries(), start=start)
         end = last.sequence if last else 0
         if end != head_seq:
@@ -213,5 +254,5 @@ def verify_source(
                 f"log ends at sequence {end}, but sequence {trusted.sequence} was verified before",
             )
     except ChainError as exc:
-        return VerifyReport(incremental, checked, first, last, exc)
-    return VerifyReport(incremental, checked, first, last)
+        return VerifyReport(incremental, checked, first, last, exc, archived_seq)
+    return VerifyReport(incremental, checked, first, last, None, archived_seq)

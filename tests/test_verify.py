@@ -220,6 +220,7 @@ def test_report_to_dict() -> None:
         "checked": 2,
         "first_sequence": 1,
         "head": entries[1].link.to_dict(),
+        "archived_sequence": None,
         "error": None,
     }
 
